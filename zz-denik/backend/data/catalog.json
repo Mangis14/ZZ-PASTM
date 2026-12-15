@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T09:15:44.168Z",
+  "generatedAt": "2026-12-15T11:18:33.906Z",
   "schemaVersion": 1,
   "items": [
     {
@@ -2079,10 +2079,10 @@
       "subtype": "general",
       "name": "Kniha",
       "price": {
-        "original": "40",
-        "value": 4,
+        "original": "10",
+        "value": 1,
         "currency": "gold",
-        "copper": 400
+        "copper": 100
       },
       "availability": "Neobvyklá",
       "weight": {
@@ -2102,7 +2102,7 @@
       "source": {},
       "raw": {
         "Předmět": "*Kniha",
-        "Cena": "40",
+        "Cena": "10",
         "Dostupnost": "neobvyklé",
         "Váha": "lehké",
         "Suroviny": "50 pergamenů, 1/2 usně nebo dřeva",
@@ -5272,7 +5272,8 @@
       },
       "craft": {
         "talent": "Kovář",
-        "tools": "Kovárna"
+        "tools": "Kovárna",
+        "time": "1-12/čtvrtden"
       },
       "combat": {},
       "effect": null,
@@ -5310,8 +5311,8 @@
       },
       "craft": {},
       "combat": {},
-      "effect": null,
-      "notes": "Nahrazuje železo, +1 při výrobě. Lze použít pro pokování za 1/10 ceny železa, výroba trvá 2x déle, přidá bonus +1 MANIPULACE",
+      "effect": "Nahrazuje železo, +1 při výrobě. Lze použít pro pokování za 1/10 ceny železa, výroba trvá 2x déle, přidá bonus +1 MANIPULACE",
+      "notes": null,
       "source": {},
       "raw": {
         "Předmět": "Stříbro",
@@ -5342,8 +5343,8 @@
       },
       "craft": {},
       "combat": {},
-      "effect": null,
-      "notes": "Nahrazuje železo, +2 při výrobě. Nelze vytvořit zbraň a zbroj. Lze použít pro pokování za 1/10 ceny železa, výroba trvá 2x déle, přidá bonus +1 MANIPULACE",
+      "effect": "Nahrazuje železo, +2 při výrobě. Nelze vytvořit zbraň a zbroj. Lze použít pro pokování za 1/10 ceny železa, výroba trvá 2x déle, přidá bonus +1 MANIPULACE",
+      "notes": null,
       "source": {},
       "raw": {
         "Předmět": "Zlato",
@@ -9323,7 +9324,8 @@
         "original": "1 denně",
         "value": 1,
         "currency": "silver",
-        "copper": 10
+        "copper": 10,
+        "per": "denně"
       },
       "availability": "Neobvyklá",
       "weight": {
@@ -9381,7 +9383,8 @@
         "original": "1 za hex",
         "value": 1,
         "currency": "silver",
-        "copper": 10
+        "copper": 10,
+        "per": "za hex"
       },
       "availability": "Běžná",
       "weight": {
@@ -9585,8 +9588,8 @@
       "price": {
         "original": "1 zlaťák",
         "value": 1,
-        "currency": "silver",
-        "copper": 10
+        "currency": "gold",
+        "copper": 100
       },
       "availability": "Neobvyklá",
       "weight": {
@@ -13006,11 +13009,11 @@
     "Elementalismus": []
   },
   "report": {
-    "startedAt": "2026-12-15T09:15:43.747Z",
-    "finishedAt": "2026-12-15T09:15:44.169Z",
+    "startedAt": "2026-12-15T11:18:33.519Z",
+    "finishedAt": "2026-12-15T11:18:33.906Z",
     "sources": {
       "goods": {
-        "file": "backend\\source-cache\\import_files\\Zboží.docx",
+        "file": "import_files\\Zboží.docx",
         "tables": 9,
         "tableCounts": [
           {
@@ -13085,9 +13088,8 @@
           },
           {
             "item": "Kniha",
-            "reason": "Cena byla nižší než cena surovin (50 pergamenů ≈ 30 st.); nejasný zápis surovin.",
+            "reason": "Nejasný zápis surovin („kůže|dřeva“).",
             "changes": [
-              "Cena: „10“ → „40“",
               "Suroviny: „50 pergamenů, 1/2 kůže|dřeva“ → „50 pergamenů, 1/2 usně nebo dřeva“"
             ]
           },
@@ -13393,7 +13395,7 @@
         ]
       },
       "talents": {
-        "file": "backend\\source-cache\\import_files\\UpdatedGeneralTalentFormatted (2).docx",
+        "file": "import_files\\UpdatedGeneralTalentFormatted (2).docx",
         "blocks": 476,
         "parsed": 87,
         "general": 57,
@@ -13402,70 +13404,70 @@
       },
       "spells": [
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintGeneral.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintGeneral.docx",
           "school": "Obecná",
           "mode": "parsed",
           "parsed": 13,
           "published": 13
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintHealing.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintHealing.docx",
           "school": "Léčení",
           "mode": "parsed",
           "parsed": 14,
           "published": 14
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintDeath.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintDeath.docx",
           "school": "Smrt",
           "mode": "parsed",
           "parsed": 10,
           "published": 10
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintBlood.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintBlood.docx",
           "school": "Krev",
           "mode": "parsed",
           "parsed": 15,
           "published": 15
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintShapeshift.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintShapeshift.docx",
           "school": "Proměna",
           "mode": "parsed",
           "parsed": 14,
           "published": 14
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintSight.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintSight.docx",
           "school": "Jasnovidnost",
           "mode": "parsed",
           "parsed": 15,
           "published": 15
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintStone.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintStone.docx",
           "school": "Kámenpěvec",
           "mode": "parsed",
           "parsed": 9,
           "published": 9
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintSymbol.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintSymbol.docx",
           "school": "Symbolismus",
           "mode": "parsed",
           "parsed": 9,
           "published": 9
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintLed.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintLed.docx",
           "school": "Led",
           "mode": "staticFallback",
           "parsed": 0,
           "published": 18
         },
         {
-          "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintElement.docx",
+          "file": "import_files\\Kouzla\\KouzlaPrintElement.docx",
           "school": "Elementalismus",
           "mode": "disabled",
           "parsed": 0,
@@ -13487,88 +13489,8 @@
     ],
     "errors": [],
     "sourceInfo": {
-      "type": "google",
-      "syncReport": {
-        "startedAt": "2026-12-15T09:15:23.502Z",
-        "finishedAt": "2026-12-15T09:15:43.744Z",
-        "source": "google",
-        "importDir": "C:\\Users\\timko\\Documents\\Personal projects\\ZZ Denník\\zz-denik\\backend\\source-cache\\import_files",
-        "downloads": [
-          {
-            "label": "Zboží",
-            "file": "backend\\source-cache\\import_files\\Zboží.docx",
-            "bytes": 41320
-          },
-          {
-            "label": "Talenty a povolání",
-            "file": "backend\\source-cache\\import_files\\UpdatedGeneralTalentFormatted (2).docx",
-            "bytes": 375578
-          },
-          {
-            "name": "KouzlaPrintBlood.docx",
-            "id": "1QqLoxIKvFs-GVH1tJlXHE0LFWxMlRMAs",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintBlood.docx",
-            "bytes": 245914
-          },
-          {
-            "name": "KouzlaPrintDeath.docx",
-            "id": "1EbJnGQ9uNpeg8-k7cdnHqHCjbzsrjbNd",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintDeath.docx",
-            "bytes": 103962
-          },
-          {
-            "name": "KouzlaPrintElement.docx",
-            "id": "1XoOhFXOzwX7EB4kbyBnhaKip6Ji6RQka",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintElement.docx",
-            "bytes": 92048
-          },
-          {
-            "name": "KouzlaPrintGeneral.docx",
-            "id": "1sagXspHuS1Dl5AQmcq8ZTaNZKNJTTyRp",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintGeneral.docx",
-            "bytes": 154494
-          },
-          {
-            "name": "KouzlaPrintHealing.docx",
-            "id": "1FGnOSMvXDYlzz0GuljN7_9G3H7bTWOZv",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintHealing.docx",
-            "bytes": 153837
-          },
-          {
-            "name": "KouzlaPrintLed.docx",
-            "id": "1TG8SGHeadsGRQRY-xVhHFsyimQuNcKRt",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintLed.docx",
-            "bytes": 157402
-          },
-          {
-            "name": "KouzlaPrintShapeshift.docx",
-            "id": "1NlZ3qK8hicUztwUE8E2wZveGrbJbJ-K9",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintShapeshift.docx",
-            "bytes": 155387
-          },
-          {
-            "name": "KouzlaPrintSight.docx",
-            "id": "1c_NhdQJ30NPvhhq1vPvbOb8a5-qP3xLK",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintSight.docx",
-            "bytes": 154230
-          },
-          {
-            "name": "KouzlaPrintStone.docx",
-            "id": "1dVhF4auLoIg0vhBinMl7bFKyhvkJg3G7",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintStone.docx",
-            "bytes": 225962
-          },
-          {
-            "name": "KouzlaPrintSymbol.docx",
-            "id": "1s_W0IJC4e5qaTLpn2Z1kF2HA-2qOHDZg",
-            "file": "backend\\source-cache\\import_files\\Kouzla\\KouzlaPrintSymbol.docx",
-            "bytes": 217690
-          }
-        ],
-        "discoveredSpellFiles": 10,
-        "warnings": [],
-        "errors": []
-      }
+      "type": "local",
+      "importDir": "import_files"
     }
   }
 }

@@ -19,6 +19,8 @@ import { advanceStoredWeatherQuarterDay } from './utils/time';
 import { KIN_TALENTS } from './data/kin_talents';
 import { hasPsychicPower, syncKinTalents } from './utils/kin';
 import { stackWeight } from './utils/items';
+import { applyCraftResult, planCraft } from './utils/crafting';
+import { formatQty } from './utils/format';
 import {
   defaultEquipTarget, emptyItem, equipItem, gearSkillModifiers, getSlotItem, isEmptyItem,
   itemFromCatalog, migrateCharacter, putInInventory, wearGear, SCHEMA_VERSION
@@ -254,6 +256,9 @@ const App = () => {
   const toastTimer = useRef(null);
   const exitConfirmOpen = useRef(false);
   const strengthTriggerOpen = useRef(false);
+  // Vždy aktuálna postava – výsledok hodu (napr. výroba) sa vyhodnocuje až neskôr.
+  const charRef = useRef(char);
+  charRef.current = char;
 
   const [isDarkMode, setIsDarkMode] = useState(getInitialDarkMode);
 
@@ -1108,6 +1113,45 @@ const App = () => {
     );
   };
 
+  /* Výroba z katalógu (okno výroby v Zboží): Síla + Řemesla + kocka talentu.
+     Po hode sa plán prepočíta s najnovšou postavou a výsledok sa zapíše do batohu. */
+  const craftItem = (recipe, options = {}) => {
+    const { catalog, quantity, choices, substitutes, quality, fuel, manualOk } = options;
+    const planOptions = { recipe, catalog, quantity, choices, substitutes, quality, fuel, manualOk };
+    const plan = planCraft({ ...planOptions, char: charRef.current });
+    if (!plan.canCraft) {
+      showToast(plan.reasons[0] || 'Na výrobu nemáš vše potřebné.', 'error');
+      return;
+    }
+    const name = recipe?.Předmět || recipe?.name || 'předmět';
+    const perItem = plan.components
+      .map(component => `${formatQty(component.needPerItem)} ${component.manual ? component.label : (component.usedMaterial || '').toLocaleLowerCase('cs')}`)
+      .join(', ');
+    const description = [
+      perItem ? `Na kus: ${perItem}.` : '',
+      `Nejvýš ${plan.maxCraftable} ks – každý úspěch navíc = další kus.`,
+      plan.fuel ? `Palivo: ${plan.fuel.material.toLocaleLowerCase('cs')} (spálí se vždy).` : '',
+      plan.timeText ? `Čas na kus: ${plan.timeText}.` : '',
+      'Při neúspěchu suroviny zůstanou.'
+    ].filter(Boolean).join(' ');
+
+    startRoll(plan.dice.base, plan.dice.skill, plan.dice.gear, {
+      d8: plan.dice.d8,
+      d10: plan.dice.d10,
+      d12: plan.dice.d12,
+      title: `Výroba: ${name}`,
+      description,
+      resolveLabel: 'Dokončit výrobu',
+      onResolve: (successes) => {
+        const latest = charRef.current;
+        const latestPlan = planCraft({ ...planOptions, char: latest });
+        const result = applyCraftResult({ char: latest, plan: latestPlan, recipe, successes });
+        setChar(result.char);
+        showToast(result.message, result.crafted > 0 ? 'success' : 'error');
+      }
+    });
+  };
+
   const applyTalentAction = (action) => {
     if (action?.type === 'poison-roll') {
       const rank = Math.max(1, Math.min(3, Number(action.rank) || 1));
@@ -1461,6 +1505,7 @@ const App = () => {
             manyThingsCharacterRank={manyThingsRank}
             willpower={Number(char.willpower) || 0}
             psychicPower={hasPsychicPower(char)}
+            onCraft={craftItem}
           />
         ) : currentView === 'talents' ? (
           <TalentsSection char={char} onLearnTalent={learnTalent} />

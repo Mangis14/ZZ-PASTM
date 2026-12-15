@@ -13,9 +13,8 @@
 export const goodsCorrections = {
   // --- Zboží ---------------------------------------------------------------
   'general|Kniha': {
-    reason: 'Cena byla nižší než cena surovin (50 pergamenů ≈ 30 st.); nejasný zápis surovin.',
+    reason: 'Nejasný zápis surovin („kůže|dřeva“).',
     fields: {
-      Cena: ['10', '40'],
       Suroviny: ['50 pergamenů, 1/2 kůže|dřeva', '50 pergamenů, 1/2 usně nebo dřeva'],
     },
   },

@@ -49,11 +49,20 @@ function legacyPrice(price, rawPrice) {
     value: price.value,
     currency: price.currency,
     original: price.original,
+    // Jednotka za cenou („denně“, „za hex“) – platí se za jednu jednotku.
+    ...(price.per ? { per: price.per } : {}),
   };
 }
 
 function legacyItemFromApi(item) {
   const raw = item.raw || {};
+  const effect = item.effect || raw.Účinek || raw.Efekt || '';
+  // Tabulky se sloupcem „Účinek“ (zboží, oblečení) mají text jen v `Účinek`; „Efekt“
+  // dostanou jen položky, jejichž text pochází ze sloupce Efekt (speciální suroviny,
+  // lektvary, sloučené suroviny), nebo když se texty v obou sloupcích liší.
+  const efekt = raw.Účinek
+    ? (raw.Efekt && raw.Efekt !== effect ? raw.Efekt : '')
+    : effect;
 
   return {
     ...raw,
@@ -68,8 +77,8 @@ function legacyItemFromApi(item) {
     Čas: item.craft?.time || raw.Čas || '',
     Talent: item.craft?.talent || raw.Talent || raw['Talent/nářadí'] || '',
     Nářadí: item.craft?.tools || raw.Nářadí || '',
-    Účinek: item.effect || raw.Účinek || raw.Efekt || '',
-    Efekt: item.effect || raw.Efekt || '',
+    Účinek: effect,
+    Efekt: efekt,
     Poznámky: item.notes || raw.Poznámky || '',
     Vlastnosti: item.combat?.properties || raw.Vlastnosti || '',
     Ruce: item.combat?.hands || raw.Ruce || '',

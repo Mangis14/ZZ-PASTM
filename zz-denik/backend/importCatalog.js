@@ -76,34 +76,62 @@ function normalizeHeader(header) {
   return aliases[text] || text;
 }
 
-function parsePrice(original) {
+function foldDiacritics(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+// Měna se pozná podle celého slova (bez diakritiky, bez tečky na konci):
+// „zlaťák“, „zlatých“, „zl.“ → zlato; „stříbrňák“, „st.“ → stříbro; „měďáky“, „m.“ → měď.
+const currencyWords = [
+  ['gold', /^(?:zl|zlat\p{L}*|gold\p{L}*)$/u],
+  ['silver', /^(?:st|stribr\p{L}*|silver\p{L}*)$/u],
+  ['copper', /^(?:m|med\p{L}*|copper\p{L}*)$/u],
+];
+
+function currencyOfWord(word) {
+  const folded = foldDiacritics(word).replace(/[.,;:]+$/, '');
+  return currencyWords.find(([, pattern]) => pattern.test(folded))?.[0] || null;
+}
+
+export function parsePrice(original) {
   const text = normalizeText(original);
   if (!text) return null;
 
-  const clean = text.toLowerCase().replace(',', '.');
-  const parsed = Number.parseFloat(clean);
+  const match = text.match(/^([+-]?\d+(?:[.,]\d+)?)(.*)$/s);
+  const parsed = match ? Number.parseFloat(match[1].replace(',', '.')) : Number.NaN;
   if (!Number.isFinite(parsed)) {
     return { original: text, value: null, currency: null, copper: null };
   }
 
-  let value = parsed;
-  let currency = 'silver';
+  // Zbytek za číslem: případná měna a jednotka („denně“, „za hex“), která se zachová jako `per`.
+  const words = match[2].trim().split(/\s+/).filter(Boolean);
+  const currencyIndex = words.findIndex((word) => currencyOfWord(word));
+  const explicitCurrency = currencyIndex >= 0 ? currencyOfWord(words[currencyIndex]) : null;
+  if (currencyIndex >= 0) words.splice(currencyIndex, 1);
+  const per = words.join(' ').replace(/^[\s/]+/, '').trim();
 
-  if (clean.includes('zlat') || clean.includes('gold')) {
-    currency = 'gold';
-  } else if (clean.includes('měď') || clean.includes('med') || clean.includes('copper')) {
-    currency = 'copper';
-  } else if (value > 0 && value < 1) {
-    value *= 10;
-    currency = 'copper';
-  } else if (value >= 10) {
-    value /= 10;
-    currency = 'gold';
+  let value = parsed;
+  let currency = explicitCurrency || 'silver';
+
+  // Stříbro (i bez uvedené měny) se převádí na nejvhodnější minci: < 1 → měďáky, ≥ 10 → zlaťáky.
+  if (currency === 'silver') {
+    if (value > 0 && value < 1) {
+      value *= 10;
+      currency = 'copper';
+    } else if (value >= 10) {
+      value /= 10;
+      currency = 'gold';
+    }
   }
 
   value = Math.round(value * 100) / 100;
   const copper = Math.round(value * (currency === 'gold' ? 100 : currency === 'silver' ? 10 : 1) * 100) / 100;
-  return { original: text, value, currency, copper };
+  const price = { original: text, value, currency, copper };
+  if (/\p{L}/u.test(per)) price.per = per;
+  return price;
 }
 
 function normalizeAvailability(original) {
@@ -237,6 +265,47 @@ function normalizeGoodsRow(sourceRow, config, report) {
   };
 }
 
+function isBlankValue(value) {
+  return value === undefined || value === null || value === '';
+}
+
+/*
+ * Stejná surovina v obou tabulkách surovin: ponechá se řádek ze základní tabulky
+ * (jeho hodnoty mají přednost) a doplní se z duplicitního řádku to, co mu chybí –
+ * efekt (do `effect`, ne do poznámek), čas výroby, dostupnost, váha atd.
+ */
+export function mergeDuplicateGoods(original, duplicate) {
+  const extraEffect = duplicate.effect;
+  if (extraEffect && extraEffect !== original.effect && extraEffect !== original.notes) {
+    original.effect = original.effect ? `${original.effect} ${extraEffect}` : extraEffect;
+  }
+  const extraNotes = duplicate.notes;
+  if (extraNotes && extraNotes !== original.notes && extraNotes !== original.effect) {
+    original.notes = original.notes ? `${original.notes} ${extraNotes}` : extraNotes;
+  }
+
+  if (isBlankValue(original.availability) && !isBlankValue(duplicate.availability)) {
+    original.availability = duplicate.availability;
+  }
+  if ((!original.price || original.price.value === null) && duplicate.price?.value != null) {
+    original.price = duplicate.price;
+  }
+  if (!original.weight?.label && !original.weight?.units && (duplicate.weight?.label || duplicate.weight?.units)) {
+    original.weight = duplicate.weight;
+  }
+  for (const group of ['craft', 'combat', 'source']) {
+    const target = original[group] || {};
+    const present = new Set(Object.values(target));
+    for (const [key, value] of Object.entries(duplicate[group] || {})) {
+      // Hodnota, kterou položka už má v jiném sloupci (Železná ruda: „Důl“ posunutý
+      // do sloupce Čas), se nekopíruje podruhé.
+      if (isBlankValue(target[key]) && !isBlankValue(value) && !present.has(value)) target[key] = value;
+    }
+    original[group] = target;
+  }
+  return original;
+}
+
 async function parseGoods(report, importRoot) {
   const sourcePath = path.join(importRoot, 'Zboží.docx');
   const result = await mammoth.convertToHtml({ path: sourcePath });
@@ -275,14 +344,11 @@ async function parseGoods(report, importRoot) {
       if (!item) continue;
 
       // Stejná surovina ve dvou tabulkách (základní i speciální) – ponecháme první
-      // a doplníme jí efekt z duplicitního řádku, aby se v seznamu neopakovala.
+      // a doplníme jí efekt a chybějící údaje z duplicitního řádku, aby se v seznamu neopakovala.
       const duplicateKey = `${item.category}|${item.name.toLocaleLowerCase('cs-CZ')}`;
       const original = itemsByCategoryName.get(duplicateKey);
       if (original) {
-        const extra = item.effect || item.notes;
-        if (extra && extra !== original.notes && extra !== original.effect) {
-          original.notes = original.notes ? `${original.notes} ${extra}` : extra;
-        }
+        mergeDuplicateGoods(original, item);
         report.sources.goods.mergedDuplicates.push(`${item.category}: ${item.name} (${config.subtype})`);
         continue;
       }

@@ -13,6 +13,8 @@ import Highlight, { DidYouMean } from './components/common/Highlight';
 import { parseWeight } from './utils/items';
 import { getTalentRank, isHalfElf } from './utils/talents';
 import { effectiveWillpower } from './utils/kin';
+import { planCraft } from './utils/crafting';
+import CraftingModal from './components/crafting/CraftingModal';
 
 const ALL_CATEGORY = 'Vše';
 const BROWSE_STATE_KEY = 'fl_goods_browse_state';
@@ -30,6 +32,7 @@ const DEFAULT_BROWSE_STATE = {
     handsFilter: [],
     manyThingsRank: 0,
     manyThingsWp: null,
+    craftableOnly: false,
     showFilters: false,
     sortOrder: 'asc'
 };
@@ -101,6 +104,34 @@ const PSYCHIC_POWER_HINTS = {
     3: '1 VŮLE = až 2 zlaté, 2 VŮLE = 3 zlaté…'
 };
 
+/* Položka sa dá vyrobiť, ak má vyplnené suroviny (Suroviny alebo Zdroj). */
+const BLANK_MATERIALS = ['', '-', '–', '—'];
+const hasCraftMaterials = (item) => !BLANK_MATERIALS.includes(String(item?.Suroviny || item?.Zdroj || '').trim());
+
+/* „Můžu vyrobit“: postava má talent a všetky suroviny na 1 kus v batohu
+   (pri „X nebo Y“ stačí ktorákoľvek varianta). Recept so surovinou, ktorú appka
+   nevie overiť (ručná), sem nepatrí – tlačidlo Vyrobit však ostáva. */
+const canCraftNow = (char, item, catalog) => {
+    if (!hasCraftMaterials(item)) return false;
+    let choices = {};
+    let plan = planCraft({ char, recipe: item, catalog, quantity: 1, choices });
+    if (plan.reasons.some(reason => reason.startsWith('Chybí talent') || reason.startsWith('Talent '))) return false;
+    for (const component of plan.components) {
+        if ((!component.manual && component.ok) || component.options.length < 2) continue;
+        for (let optionIndex = 0; optionIndex < component.options.length; optionIndex += 1) {
+            if (optionIndex === component.optionIndex) continue;
+            const candidate = planCraft({ char, recipe: item, catalog, quantity: 1, choices: { ...choices, [component.index]: optionIndex } });
+            const tried = candidate.components[component.index];
+            if (tried && !tried.manual && tried.ok) {
+                choices = { ...choices, [component.index]: optionIndex };
+                plan = candidate;
+                break;
+            }
+        }
+    }
+    return plan.components.length > 0 && plan.components.every(component => !component.manual && component.ok);
+};
+
 const scoreGoods = (query, item) => scoreFields(query, [
     { text: item.Předmět, weight: 1 },
     { text: item.Vlastnosti, weight: 0.5 },
@@ -149,6 +180,7 @@ const PriceDisplay = ({ price, cena, size = 'sm' }) => {
                         size={iconSize}
                         className={`fill-current ${price.currency === 'gold' ? 'text-[#FFD700]' : price.currency === 'copper' ? 'text-[#9E6649]' : 'text-gray-400'}`}
                     />
+                    {price.per && <span className="font-sans text-[10px] font-normal text-fl-text-muted">{price.per}</span>}
                 </>
             ) : (
                 <span>{cena}</span>
@@ -517,7 +549,7 @@ const ManyThingsFilter = ({ rank, wp, characterRank, willpower, psychicPower, wp
     );
 };
 
-const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, onBargain, manyThingsCharacterRank = 0, willpower = null, psychicPower = false }) => {
+const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, onBargain, onCraft, manyThingsCharacterRank = 0, willpower = null, psychicPower = false }) => {
     const { itemsByCategory, allItems } = useCatalog();
     const [initialBrowseState] = useState(loadBrowseState);
     const [search, setSearch] = useState(initialBrowseState.search);
@@ -532,6 +564,10 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
     const [handsFilter, setHandsFilter] = useState(initialBrowseState.handsFilter);
     const [manyThingsRank, setManyThingsRank] = useState(initialBrowseState.manyThingsRank);
     const [manyThingsWp, setManyThingsWp] = useState(initialBrowseState.manyThingsWp);
+    const [craftableOnly, setCraftableOnly] = useState(Boolean(initialBrowseState.craftableOnly));
+    const [craftRecipe, setCraftRecipe] = useState(null);
+    const canCraft = Boolean(onCraft && char);
+    const craftFilterOn = canCraft && craftableOnly;
     const [expandedItems, setExpandedItems] = useState({});
     const [showCategories, setShowCategories] = useState(false);
     const [showFilters, setShowFilters] = useState(initialBrowseState.showFilters);
@@ -552,10 +588,11 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
             handsFilter,
             manyThingsRank,
             manyThingsWp,
+            craftableOnly,
             showFilters,
             sortOrder
         }));
-    }, [search, selectedCategories, talentFilter, materialFilter, weightFilter, rarityFilter, zbrojFilter, damageFilter, timeFilter, handsFilter, manyThingsRank, manyThingsWp, showFilters, sortOrder]);
+    }, [search, selectedCategories, talentFilter, materialFilter, weightFilter, rarityFilter, zbrojFilter, damageFilter, timeFilter, handsFilter, manyThingsRank, manyThingsWp, craftableOnly, showFilters, sortOrder]);
 
     const addToCart = (item) => {
         setCart(prev => {
@@ -718,7 +755,8 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
         damageFilter.length +
         handsFilter.length +
         timeFilter.length +
-        (manyThingsRank > 0 ? 1 : 0);
+        (manyThingsRank > 0 ? 1 : 0) +
+        (craftFilterOn ? 1 : 0);
 
     const resetFilters = () => {
         setTalentFilter([]);
@@ -731,7 +769,14 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
         setTimeFilter([]);
         setManyThingsRank(0);
         setManyThingsWp(null);
+        setCraftableOnly(false);
     };
+
+    // Položky, ktoré postava teraz dokáže vyrobiť (počíta sa len pri zapnutom filtri).
+    const craftableSet = useMemo(() => {
+        if (!craftFilterOn) return null;
+        return new Set(allItems.filter(item => canCraftNow(char, item, allItems)));
+    }, [craftFilterOn, char, allItems]);
 
     const filteredData = useMemo(() => {
         let data = [...currentData];
@@ -756,9 +801,10 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
             const manyThingsCost = getManyThingsWpCost(item, manyThingsRank, psychicPower);
             const matchesManyThings = manyThingsRank === 0 ||
                 (manyThingsCost !== null && (manyThingsWp === null || manyThingsCost <= manyThingsWp));
+            const matchesCraftable = !craftableSet || craftableSet.has(item);
 
             return matchesSearch && matchesTalent && matchesWeight && matchesRarity && matchesMaterial &&
-                   matchesZbroj && matchesDamage && matchesHands && matchesTime && matchesManyThings;
+                   matchesZbroj && matchesDamage && matchesHands && matchesTime && matchesManyThings && matchesCraftable;
         });
 
         // Pri hľadaní najprv silné zhody (hlavne v názve), v rámci nich podľa ceny.
@@ -773,7 +819,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
         });
 
         return data;
-    }, [search, currentData, talentFilter, sortOrder, materialFilter, weightFilter, rarityFilter, zbrojFilter, damageFilter, handsFilter, timeFilter, manyThingsRank, manyThingsWp, psychicPower]);
+    }, [search, currentData, talentFilter, sortOrder, materialFilter, weightFilter, rarityFilter, zbrojFilter, damageFilter, handsFilter, timeFilter, manyThingsRank, manyThingsWp, psychicPower, craftableSet]);
 
     // Keď v zvolených kategóriách nič nie je, koľko by sa našlo vo všetkých.
     const otherCategoryMatches = useMemo(() => {
@@ -799,6 +845,11 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
     const quickFilterGroups = filterGroups.filter(group => quickKeys.has(group.key));
     const additionalFilterGroups = filterGroups.filter(group => !quickKeys.has(group.key));
     const activeFilterChips = [
+        ...(craftFilterOn ? [{
+            key: 'craftable',
+            label: 'Můžu vyrobit',
+            remove: () => setCraftableOnly(false)
+        }] : []),
         ...(manyThingsRank > 0 ? [{
             key: 'many-things',
             label: `Cesta mnoha věcí ${MANY_THINGS_RANK_LABELS[manyThingsRank]}${manyThingsWp !== null ? ` · ${manyThingsWp} VŮLE` : ''}`,
@@ -935,6 +986,22 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                         )}
                     </div>
 
+                    {canCraft && (
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setCraftableOnly(prev => !prev)}
+                                aria-pressed={craftableOnly}
+                                className={`${pillClass(craftableOnly)} flex items-center gap-1.5`}
+                            >
+                                <Hammer size={14} aria-hidden="true" /> Můžu vyrobit
+                            </button>
+                            {craftableOnly && (
+                                <span className="min-w-0 text-[11px] text-fl-text-muted">Talent a suroviny v batohu</span>
+                            )}
+                        </div>
+                    )}
+
                     {showManyThingsFilter && (
                         <ManyThingsFilter
                             rank={manyThingsRank}
@@ -1042,6 +1109,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                 {filteredData.map((item, index) => {
                     const isExpanded = !!expandedItems[item.Předmět];
                     const isEquippable = ['Zbroj', 'Zbraně nablízko', 'Střelné zbraně'].includes(item.Category);
+                    const isCraftable = canCraft && hasCraftMaterials(item);
 
                     return (
                         <div
@@ -1084,7 +1152,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                             {/* CARD BODY (Collapsible Details) */}
                             <div 
                                 className={`transition-all duration-300 ease-in-out overflow-hidden border-fl-paper-light ${
-                                    isExpanded ? 'max-h-[500px] border-t p-3' : 'max-h-0'
+                                    isExpanded ? 'max-h-[700px] border-t p-3' : 'max-h-0'
                                 }`}
                                 onClick={(e) => e.stopPropagation()}
                             >
@@ -1135,7 +1203,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
 
                                 {(item.Účinek || item.Vlastnosti || item.Poznámky || item.Efekt) && (
                                     <div className="mt-2 pt-2 border-t border-fl-paper-light text-xs text-fl-surface-hover italic bg-fl-paper-bright p-2 rounded">
-                                        {item.Účinek && <div className="mb-1"><span className="font-bold not-italic text-fl-primary">Účinek:</span> {item.Účinek}</div>}
+                                        {item.Účinek && item.Účinek !== item.Efekt && <div className="mb-1"><span className="font-bold not-italic text-fl-primary">Účinek:</span> {item.Účinek}</div>}
                                         {item.Vlastnosti && <div className="mb-1"><span className="font-bold not-italic text-fl-primary">Vlastnosti:</span> {item.Vlastnosti}</div>}
                                         {item.Poznámky && <div className="mb-1"><span className="font-bold not-italic text-fl-primary">Poznámky:</span> {item.Poznámky}</div>}
                                         {item.Efekt && <div><span className="font-bold not-italic text-fl-primary">Efekt:</span> {item.Efekt}</div>}
@@ -1167,6 +1235,16 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                                             className="w-full min-h-11 bg-fl-primary text-fl-bg hover:bg-fl-primary-hover rounded-lg text-xs font-bold uppercase transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-sm"
                                         >
                                             <Shield size={14} aria-hidden="true" /> Koupit & Vybavit
+                                        </button>
+                                    )}
+
+                                    {isCraftable && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCraftRecipe(item)}
+                                            className="w-full min-h-11 bg-fl-paper-bright border border-fl-primary/60 text-fl-primary hover:bg-fl-primary hover:text-white rounded-lg text-xs font-bold uppercase transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-sm"
+                                        >
+                                            <Hammer size={14} aria-hidden="true" /> Vyrobit
                                         </button>
                                     )}
                                 </div>
@@ -1220,6 +1298,15 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                 char={char}
                 onBargain={onBargain}
             />
+
+            {craftRecipe && canCraft && (
+                <CraftingModal
+                    char={char}
+                    recipe={craftRecipe}
+                    onClose={() => setCraftRecipe(null)}
+                    onCraft={onCraft}
+                />
+            )}
         </section>
     );
 };
