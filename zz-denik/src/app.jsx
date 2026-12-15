@@ -18,7 +18,16 @@ import { getTalentRank } from './utils/talents';
 import { advanceStoredWeatherQuarterDay } from './utils/time';
 import { KIN_TALENTS } from './data/kin_talents';
 import { hasPsychicPower, syncKinTalents } from './utils/kin';
-import { getWeaponRange, itemQty, maxStack, stackWeight } from './utils/items';
+import { stackWeight } from './utils/items';
+import {
+  defaultEquipTarget, emptyItem, equipItem, gearSkillModifiers, getSlotItem, isEmptyItem,
+  itemFromCatalog, migrateCharacter, putInInventory, wearGear, SCHEMA_VERSION
+} from './utils/gear';
+
+const countGearBanes = (results) => (results?.gear || []).filter(die => die.val === 1).length;
+import { formatCoins, payFromPurse, priceToCopper } from './utils/money';
+
+const LEGACY_BACKUP_KEY = 'fl_characters_backup_v1';
 
 /* Denník je domovská obrazovka a načítava sa hneď; ostatné sekcie
    a veľké modály sa doťahujú až pri prvom použití — skracuje to
@@ -65,11 +74,12 @@ const defaultCharacter = {
   },
   talents: [], // Array of objects { id, name, rank, description }
   spells: [],  // Array of objects { id, name, rank, range, duration, ingredient, description, school }
-  weapons: Array(3).fill({ name: '', bonus: '', damage: '', range: '', note: '', weight: 1 }),
-  armor: { name: '', bonus: '', rating: '', weight: 1 },
-  helmet: { name: '', bonus: '', rating: '', weight: 1 },
-  shield: { name: '', bonus: '', rating: '', weight: 1 },
-  inventory: Array(10).fill({ name: '', weight: 1 }),
+  // Zbrane, zbroj aj batoh držia rovnaký tvar predmetu (utils/gear.js).
+  weapons: Array.from({ length: 3 }, () => emptyItem('weapon')),
+  armor: emptyItem('armor'),
+  helmet: emptyItem('helmet'),
+  shield: emptyItem('shield'),
+  inventory: Array.from({ length: 10 }, () => emptyItem()),
   consumables: { food: 0, water: 0, arrows: 0, torches: 0, alcohol: 0, tobacco: 0, rawFood: 0 },
   money: { gold: 0, silver: 0, copper: 0 },
   experience: 0,
@@ -97,6 +107,54 @@ const defaultCharacter = {
 };
 
 const ALL_TALENTS = [...(TALENTS_DATA.profession || []), ...(TALENTS_DATA.general || []), ...KIN_TALENTS];
+
+/* Nová postava: hlboká kópia predvolenej postavy s vlastnými ID predmetov. */
+const createDefaultCharacter = () => ({
+  ...JSON.parse(JSON.stringify(defaultCharacter)),
+  schemaVersion: SCHEMA_VERSION,
+  weapons: Array.from({ length: 3 }, () => emptyItem('weapon')),
+  armor: emptyItem('armor'),
+  helmet: emptyItem('helmet'),
+  shield: emptyItem('shield'),
+  inventory: Array.from({ length: 10 }, () => emptyItem())
+});
+
+/* Zlúči uloženú alebo importovanú postavu s predvolenou schémou, opraví
+   staré talenty a prevedie výbavu na jednotný tvar predmetu. */
+const normalizeCharacter = (oldChar) => {
+  const merged = createDefaultCharacter();
+  if (!oldChar) return merged;
+
+  Object.keys(oldChar).forEach(k => {
+    if (oldChar[k] && typeof oldChar[k] === 'object' && !Array.isArray(oldChar[k])) {
+      merged[k] = { ...merged[k], ...oldChar[k] };
+    } else if (oldChar[k] !== undefined) {
+      merged[k] = oldChar[k];
+    }
+  });
+  // Rodové talenty dřív nesly vymyšlené názvy a popisy – srovnáme je s Průvodcem hráče.
+  // Cesta zlata byla z pravidel odstraněna; postavy ji mají jako Cestu pokladu.
+  if (Array.isArray(merged.talents)) {
+    merged.talents = merged.talents.map(talent => {
+      if (talent?.id === 'path_of_gold') {
+        const treasure = ALL_TALENTS.find(item => item.id === 'kupec-cesta-pokladu');
+        const rank = Math.max(1, Math.min(3, Number(talent.rank) || 1));
+        return {
+          ...talent,
+          id: 'kupec-cesta-pokladu',
+          name: 'Cesta pokladu',
+          description: treasure?.ranks?.[rank - 1]?.description || talent.description
+        };
+      }
+      const kinTalent = KIN_TALENTS.find(item => item.id === talent?.id);
+      return kinTalent
+        ? { ...talent, name: kinTalent.name, description: kinTalent.ranks[0].description }
+        : talent;
+    });
+  }
+  // Verzia schémy sa berie z uloženej postavy, nie z predvolenej.
+  return migrateCharacter({ ...merged, schemaVersion: oldChar.schemaVersion });
+};
 
 const THEME_META_COLORS = { light: '#fdfaf3', dark: '#1a2030' };
 
@@ -273,48 +331,18 @@ const App = () => {
   useEffect(() => {
     const saved = localStorage.getItem('fl_characters');
 
-    // Helper to deeply merge old chars with default schema to prevent undefined errors
-    const mergeWithDefault = (oldChar) => {
-      const merged = JSON.parse(JSON.stringify(defaultCharacter)); // Deep clone default
-      if (!oldChar) return merged;
-
-      // Merge top level and objects safely
-      Object.keys(oldChar).forEach(k => {
-        if (oldChar[k] && typeof oldChar[k] === 'object' && !Array.isArray(oldChar[k])) {
-          merged[k] = { ...merged[k], ...oldChar[k] };
-        } else if (oldChar[k] !== undefined) {
-          merged[k] = oldChar[k];
-        }
-      });
-      // Rodové talenty dřív nesly vymyšlené názvy a popisy – srovnáme je s Průvodcem hráče.
-      // Cesta zlata byla z pravidel odstraněna; postavy ji mají jako Cestu pokladu.
-      if (Array.isArray(merged.talents)) {
-        merged.talents = merged.talents.map(talent => {
-          if (talent?.id === 'path_of_gold') {
-            const treasure = ALL_TALENTS.find(item => item.id === 'kupec-cesta-pokladu');
-            const rank = Math.max(1, Math.min(3, Number(talent.rank) || 1));
-            return {
-              ...talent,
-              id: 'kupec-cesta-pokladu',
-              name: 'Cesta pokladu',
-              description: treasure?.ranks?.[rank - 1]?.description || talent.description
-            };
-          }
-          const kinTalent = KIN_TALENTS.find(item => item.id === talent?.id);
-          return kinTalent
-            ? { ...talent, name: kinTalent.name, description: kinTalent.ranks[0].description }
-            : talent;
-        });
-      }
-      return merged;
-    };
-
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        // Pred prvou migráciou na jednotný tvar predmetu odložíme pôvodné dáta
+        // (dajú sa stiahnuť v Správe dát).
+        const needsMigration = Object.values(parsed).some(entry => Number(entry?.schemaVersion) < SCHEMA_VERSION || entry?.schemaVersion === undefined);
+        if (needsMigration && !localStorage.getItem(LEGACY_BACKUP_KEY)) {
+          localStorage.setItem(LEGACY_BACKUP_KEY, saved);
+        }
         const migratedChars = {};
         Object.keys(parsed).forEach(id => {
-          migratedChars[id] = mergeWithDefault(parsed[id]);
+          migratedChars[id] = normalizeCharacter(parsed[id]);
         });
         setSavedChars(migratedChars);
 
@@ -322,7 +350,7 @@ const App = () => {
         if (lastId && migratedChars[lastId]) {
           setChar(migratedChars[lastId]);
         } else {
-          setChar(mergeWithDefault({}));
+          setChar(normalizeCharacter({}));
         }
       } catch(e) {
         console.error("Local storage corruption", e);
@@ -377,7 +405,7 @@ const App = () => {
 
   const createNewDirect = () => {
     const newChar = {
-      ...JSON.parse(JSON.stringify(defaultCharacter)),
+      ...createDefaultCharacter(),
       id: Date.now().toString(),
       lastSaved: Date.now()
     };
@@ -395,8 +423,7 @@ const App = () => {
 
   const createFromWizard = (newChar) => {
     const completedChar = {
-      ...JSON.parse(JSON.stringify(defaultCharacter)),
-      ...newChar,
+      ...normalizeCharacter(newChar),
       id: newChar.id || Date.now().toString(),
       lastSaved: Date.now()
     };
@@ -438,7 +465,11 @@ const App = () => {
     if (char.id === id) createNew();
   };
 
-  const importAllCharacters = (data) => {
+  const importAllCharacters = (rawData) => {
+    // Zálohy z 1.8.x sa pri importe prevedú na jednotný tvar predmetu.
+    const data = Object.fromEntries(
+      Object.entries(rawData || {}).map(([id, entry]) => [id, normalizeCharacter(entry)])
+    );
     setSavedChars(data);
     localStorage.setItem('fl_characters', JSON.stringify(data));
 
@@ -462,7 +493,7 @@ const App = () => {
     }
 
     const mergedChar = {
-      ...newChar,
+      ...normalizeCharacter(newChar),
       id: finalId,
       lastSaved: Date.now()
     };
@@ -586,84 +617,63 @@ const App = () => {
     }
   };
 
-  const addItemToInventory = (item) => {
-    setChar(prev => {
-      const newInv = [...prev.inventory];
-      const parsedWeight = item.weight !== undefined && item.weight !== null && !isNaN(Number(item.weight)) ? Number(item.weight) : 0;
-      // Stejný předmět se přidá do existujícího stohu, pokud se do něj vejde.
-      const stackIndex = newInv.findIndex(i => i.name === item.name && Number(i.weight) === parsedWeight && itemQty(i) < maxStack(parsedWeight));
-      if (stackIndex !== -1) {
-        const qty = itemQty(newInv[stackIndex]) + 1;
-        newInv[stackIndex] = { ...newInv[stackIndex], qty };
-        showToast(`Přidáno: ${item.name} (${qty} ks)`);
-        return { ...prev, inventory: newInv };
-      }
-      // Find first empty slot
-      const emptyIndex = newInv.findIndex(i => !i.name);
-      if (emptyIndex !== -1) {
-        newInv[emptyIndex] = { name: item.name, weight: parsedWeight };
-        showToast(`Přidáno: ${item.name}`);
-      } else {
-        // If full, add to end (or handle as full)
-        newInv.push({ name: item.name, weight: parsedWeight });
-        showToast(`Inventář plný, přidáno na konec: ${item.name}`);
-      }
-      return { ...prev, inventory: newInv };
-    });
+  /* Pridá predmet do batohu. Prijme úplný predmet (utils/gear) aj starý zápis
+     { name, weight } – chýbajúce polia doplní. */
+  const addItemToInventory = (item, { silent = false } = {}) => {
+    if (!item?.name?.trim()) return;
+    setChar(prev => putInInventory(prev, item).char);
+    if (!silent) showToast(`Přidáno: ${item.name}`);
   };
 
-  const equipItemDirectly = (item) => {
-    const parseWeightLocal = (w) => {
-      if (!w) return 0;
-      const str = String(w).toLowerCase().trim();
-      if (['–', '-', 'drobné', 'drobný', 'drobná', '', '0'].includes(str)) return 0;
-      if (str.includes('lehk') || str.includes('1/2') || str.includes('½')) return 0.5;
-      if (str.includes('normální') || str.includes('běžn')) return 1;
-      if (str.includes('těžk')) return 2;
-      const num = parseFloat(str.replace(',', '.'));
-      return isNaN(num) ? 0 : num;
-    };
+  /* Úprava postavy čistou funkciou (presuny výbavy medzi batohom a slotmi). */
+  const updateChar = (updater) => setChar(prev => updater(prev));
 
-    if (item.Category === 'Zbroj') {
-      const nameLower = (item.Předmět || '').toLowerCase();
-      const slot = nameLower.includes('štít') ? 'shield' :
-                   (nameLower.includes('čapka') || nameLower.includes('přilbice') || nameLower.includes('helma') || nameLower.includes('čelenka')) ? 'helmet' : 'armor';
-
-      setChar(prev => ({
-        ...prev,
-        [slot]: {
-          name: item.Předmět,
-          bonus: item.Bonus || '',
-          rating: item.Zbroj || '',
-          ratingMax: item.Zbroj || '',
-          weight: parseWeightLocal(item.Váha)
-        }
-      }));
-
-      const slotLabels = { shield: 'Štít', helmet: 'Helma', armor: 'Zbroj' };
-      showToast(`${slotLabels[slot]} ${item.Předmět} vybaven!`);
-    } else if (item.Category === 'Zbraně nablízko' || item.Category === 'Střelné zbraně') {
-      const weaponObj = {
-        name: item.Předmět,
-        bonus: item.Bonus || '',
-        bonusMax: item.Bonus || '',
-        damage: item.Zranění || '',
-        range: getWeaponRange(item),
-        note: item.Vlastnosti || '',
-        weight: parseWeightLocal(item.Váha)
-      };
-
-      let targetIdx = 0;
-      setChar(prev => {
-        const newWeapons = [...prev.weapons];
-        const emptyIndex = newWeapons.findIndex(w => !w.name);
-        targetIdx = emptyIndex === -1 ? 0 : emptyIndex;
-        newWeapons[targetIdx] = weaponObj;
-        return { ...prev, weapons: newWeapons };
-      });
-
-      showToast(`Zbraň ${item.Předmět} vybavena do slotu ${targetIdx + 1}!`);
+  /* Zboží → Koupit & Vybavit: zaplatí katalógovú cenu z mešca a nasadí predmet.
+     Pôvodný kus zo slotu ide celý do batohu; pri plných slotoch zbraní ide
+     nová zbraň do batohu. */
+  const buyAndEquip = (catalogItem) => {
+    const cost = priceToCopper(catalogItem?.price);
+    const payment = payFromPurse(char.money, cost);
+    if (!payment.ok) {
+      showToast(`Nedostatek peněz – chybí ${formatCoins(payment.missing)}.`, 'error');
+      return false;
     }
+
+    const item = itemFromCatalog(catalogItem);
+    const target = defaultEquipTarget(char, item);
+    const displaced = target ? getSlotItem(char, target) : null;
+
+    setChar(prev => {
+      const paid = { ...prev, money: payment.money };
+      const nextTarget = defaultEquipTarget(paid, item);
+      if (!nextTarget) return putInInventory(paid, item).char;
+      return equipItem(paid, item, nextTarget).char;
+    });
+
+    const paidText = cost > 0 ? ` Zaplaceno ${formatCoins(cost)}.` : '';
+    if (!target) {
+      showToast(`Sloty zbraní jsou plné – ${item.name} je v batohu.${paidText}`, 'info');
+    } else if (displaced && !isEmptyItem(displaced)) {
+      showToast(`${item.name} nasazeno, ${displaced.name} přesunuto do batohu.${paidText}`);
+    } else {
+      showToast(`${item.name} nasazeno.${paidText}`);
+    }
+    return true;
+  };
+
+  /* Košík v Zboží: zaplatí dohodnutú (alebo katalógovú) cenu a pridá predmety do batohu. */
+  const buyToInventory = (catalogItems, cost) => {
+    const payment = payFromPurse(char.money, cost);
+    if (!payment.ok) {
+      showToast(`Nedostatek peněz – chybí ${formatCoins(payment.missing)}.`, 'error');
+      return false;
+    }
+    setChar(prev => catalogItems.reduce(
+      (acc, catalogItem) => putInInventory(acc, itemFromCatalog(catalogItem)).char,
+      { ...prev, money: payment.money }
+    ));
+    showToast(`Nakoupeno ${catalogItems.length} ks${cost > 0 ? ` za ${formatCoins(cost)}` : ''}.`);
+    return true;
   };
 
   const learnTalent = (talentDefinition) => {
@@ -967,6 +977,12 @@ const App = () => {
     );
   };
 
+  /* Kostky dovednosti po modifikátorech nasazené zbroje (např. MRŠTNOST −1). */
+  const skillDiceFor = (skillKey) => Math.max(
+    0,
+    (Number(char.skills?.[skillKey]) || 0) + (gearSkillModifiers(char)[skillKey] || 0)
+  );
+
   const performCombatAttack = ({ weaponIndex, type }) => {
     const weapon = char.weapons?.[weaponIndex];
     if (!weapon?.name?.trim()) {
@@ -1002,7 +1018,7 @@ const App = () => {
 
     startRoll(
       Number(char.attributes?.[attributeKey]?.current) || 0,
-      Number(char.skills?.[skillKey]) || 0,
+      skillDiceFor(skillKey),
       Math.max(0, parseCombatValue(weapon.bonus)),
       {
         title: `${melee ? 'Útok zblízka' : 'Střelecký útok'}: ${weapon.name}`,
@@ -1013,21 +1029,56 @@ const App = () => {
           usesExtraAttack ? 'Spotřebovává připravený útok navíc.' : usesBonusAction ? 'Spotřebovává bonusovou bojovou akci.' : ''
         ].filter(Boolean).join(' '),
         resolveLabel: 'Vyhodnotit útok',
-        onResolve: (successes) => {
+        onResolve: (successes, results, pushed) => {
           const damage = calculateAttackDamage({
             successes,
             weaponDamage: weapon.damage,
             pendingBonus,
             berserkerBonus
           });
-          const summary = successes < 1
-            ? `${weapon.name}: útok minul.`
-            : `${weapon.name}: ${successes} úspěchů, zranění ${damage}${ignoreArmor ? ', ignoruje zbroj' : ''}.`;
-          setChar(prev => ({
-            ...prev,
-            talentState: { ...prev.talentState, lastAttackSummary: summary }
-          }));
+          const wear = pushed ? countGearBanes(results) : 0;
+          const summary = [
+            successes < 1
+              ? `${weapon.name}: útok minul.`
+              : `${weapon.name}: ${successes} úspěchů, zranění ${damage}${ignoreArmor ? ', ignoruje zbroj' : ''}.`,
+            wear > 0 ? `Zbraň poškozena o ${wear}.` : ''
+          ].filter(Boolean).join(' ');
+          setChar(prev => {
+            const worn = wearGear(prev, { slot: 'weapons', index: weaponIndex }, wear);
+            return { ...worn, talentState: { ...worn.talentState, lastAttackSummary: summary } };
+          });
           showToast(summary, successes < 1 ? 'error' : 'info');
+        }
+      }
+    );
+  };
+
+  /* Krytí (odrážení) štítem nebo zbraní: Síla + Boj zblízka + bonus výbavy.
+     Při tlačení snižuje každá jednička na kostce vybavení bonus použité výbavy. */
+  const performParry = ({ source, weaponIndex = 0 }) => {
+    const target = source === 'shield' ? { slot: 'shield' } : { slot: 'weapons', index: weaponIndex };
+    const item = getSlotItem(char, target);
+    if (!item || isEmptyItem(item)) {
+      showToast(source === 'shield' ? 'Nemáš nasazený štít.' : 'Nejdřív vyber vybavenou zbraň.', 'error');
+      return;
+    }
+    const gearValue = source === 'shield' ? item.rating : item.bonus;
+
+    startRoll(
+      Number(char.attributes?.strength?.current) || 0,
+      skillDiceFor('melee'),
+      Math.max(0, parseCombatValue(gearValue)),
+      {
+        title: `Krytí: ${item.name}`,
+        description: 'Každý úspěch navíc odrazí část útoku podle pravidel krytí. Při tlačení jedničky na kostkách vybavení poškodí použitou výbavu.',
+        resolveLabel: 'Vyhodnotit krytí',
+        onResolve: (successes, results, pushed) => {
+          const wear = pushed ? countGearBanes(results) : 0;
+          setChar(prev => wearGear(prev, target, wear));
+          showToast(
+            `${item.name}: ${successes < 1 ? 'krytí se nezdařilo' : `krytí s ${successes} úspěchy`}${wear > 0 ? `, výbava poškozena o ${wear}` : ''}.`,
+            successes < 1 ? 'error' : 'info'
+          );
         }
       }
     );
@@ -1082,27 +1133,19 @@ const App = () => {
       }
 
       if (action.type === 'item' && action.item?.name) {
-        const inventory = [...prev.inventory];
         const entry = { name: action.item.name, weight: Number(action.item.weight) || 0 };
-        const emptyIndex = inventory.findIndex(item => !item.name);
-        if (emptyIndex >= 0) inventory[emptyIndex] = entry;
-        else inventory.push(entry);
         showToast(`${action.actionLabel || 'Talent'} našel: ${entry.name}`);
-        return { ...prev, willpower: prev.willpower - spent, inventory };
+        return putInInventory({ ...prev, willpower: prev.willpower - spent }, entry).char;
       }
 
       if (action.type === 'poison') {
-        const inventory = [...prev.inventory];
         const entry = createPoisonInventoryItem({
           type: action.poisonType,
           potency: action.amount,
           quickApply: Boolean(action.quickApply)
         });
-        const emptyIndex = inventory.findIndex(item => !item.name);
-        if (emptyIndex >= 0) inventory[emptyIndex] = entry;
-        else inventory.push(entry);
         showToast(`${action.actionLabel || 'Talent'} vytvořil: ${entry.name}`);
-        return { ...prev, willpower: prev.willpower - spent, inventory };
+        return putInInventory({ ...prev, willpower: prev.willpower - spent }, entry).char;
       }
 
       if (action.type === 'heal') {
@@ -1227,9 +1270,9 @@ const App = () => {
 
   const totalWeight = useMemo(() => {
     let w = 0;
-    char.weapons.forEach(i => { if (i.name) w += (i.weight || 0); });
-    char.inventory.forEach(i => { w += stackWeight(i); });
-    ['armor', 'helmet', 'shield'].forEach(k => { if (char[k].name) w += (char[k].weight || 0); });
+    (char.weapons || []).forEach(i => { w += stackWeight(i); });
+    (char.inventory || []).forEach(i => { w += stackWeight(i); });
+    ['armor', 'helmet', 'shield'].forEach(k => { w += stackWeight(char[k]); });
     return w;
   }, [char]);
 
@@ -1356,8 +1399,15 @@ const App = () => {
             updateField={updateField}
             updateDeep={updateDeep}
             addItemToInventory={addItemToInventory}
+            updateChar={updateChar}
             removeInventorySlot={removeInventorySlot}
             onRoll={startRoll}
+            onParry={performParry}
+            onApplyStrengthDamage={(amount) => {
+              const current = Number(char.attributes?.strength?.current) || 0;
+              updateField('attributes.strength.current', Math.max(0, current - Math.max(0, Number(amount) || 0)));
+            }}
+            skillModifiers={gearSkillModifiers(char)}
             refs={refs}
             scrollToSection={scrollToSection}
             setCurrentView={setCurrentView}
@@ -1379,7 +1429,8 @@ const App = () => {
         ) : currentView === 'zbozi' ? (
           <ZboziSection
             addItemToInventory={addItemToInventory}
-            equipItem={equipItemDirectly}
+            equipItem={buyAndEquip}
+            onBuyToInventory={buyToInventory}
             char={char}
             onBargain={spendWillpowerForBargain}
             manyThingsCharacterRank={manyThingsRank}

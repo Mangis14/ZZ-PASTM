@@ -47,6 +47,8 @@ const DiceRollerModal = ({ initialRoll, onClose }) => {
     const [results, setResults] = useState(null);
     const [isRolling, setIsRolling] = useState(false);
     const [canPush, setCanPush] = useState(false);
+    // Či bol hod tlačený – opotrebovanie výbavy sa počíta iba po push.
+    const [wasPushed, setWasPushed] = useState(false);
 
     const rollDie = (type) => Math.floor(Math.random() * type) + 1;
 
@@ -55,6 +57,7 @@ const DiceRollerModal = ({ initialRoll, onClose }) => {
         setIsRolling(true);
         setResults(null);
         setCanPush(false);
+        setWasPushed(false);
         hapticTick(20);
 
         setTimeout(() => {
@@ -89,6 +92,7 @@ const DiceRollerModal = ({ initialRoll, onClose }) => {
         if (!results) return;
         setIsRolling(true);
         setCanPush(false);
+        setWasPushed(true);
         hapticTick(20);
 
         setTimeout(() => {
@@ -124,7 +128,7 @@ const DiceRollerModal = ({ initialRoll, onClose }) => {
 
     const resolveRoll = () => {
         if (!results || !initialRoll?.onResolve) return;
-        initialRoll.onResolve(countSuccesses(), results);
+        initialRoll.onResolve(countSuccesses(), results, wasPushed);
         onClose();
     };
 

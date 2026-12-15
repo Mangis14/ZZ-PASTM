@@ -5,7 +5,9 @@ zz-denik/node_modules/
 # Production
 dist/
 zz-denik/dist/
-zz-denik/backend/data/
+# Pribalený katalóg sa verzuje (bez neho appka nejde zbuildovať), história importov nie.
+zz-denik/backend/data/*
+!zz-denik/backend/data/catalog.json
 zz-denik/backend/source-cache/
 
 # IDEs

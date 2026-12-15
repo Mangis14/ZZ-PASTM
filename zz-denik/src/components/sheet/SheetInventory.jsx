@@ -1,52 +1,56 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Backpack, Minus, Plus, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Backpack, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Card from '../common/Card';
 import EquipSwapModal from '../common/EquipSwapModal';
 import ItemAutocomplete from '../common/ItemAutocomplete';
+import ItemEditorModal from '../common/ItemEditorModal';
 import SectionHeader from '../common/SectionHeader';
 import WeightSelect from '../common/WeightSelect';
 import { useCatalog } from '../../context/CatalogContext';
-import { getWeaponRange, itemQty, maxStack, parseWeight, stackWeight } from '../../utils/items';
+import { itemQty, stackWeight } from '../../utils/items';
+import {
+    defaultEquipTarget, emptyItem, equipFromInventory, getSlotItem, isDamaged, isEmptyItem, isEquippable,
+    itemFromCatalog, kindForCatalogItem, linkItemToCatalog, maxStackFor, parseModifiers
+} from '../../utils/gear';
+import { formatCoins, priceToCopper } from '../../utils/money';
 import AnchoredMenu, { useAnchoredMenu } from '../common/AnchoredMenu';
 
-const weaponCategories = new Set(['Zbraně nablízko', 'Střelné zbraně', 'Zbraně na dálku']);
-
-const isWeaponItem = (item) => weaponCategories.has(item?.Category);
-const isArmorItem = (item) => item?.Category === 'Zbroj';
-
-const getItemName = (item) => item?.Předmět || item?.name || '';
-
 const formatWeight = (value) => String(Math.round((Number(value) || 0) * 10) / 10).replace('.', ',');
-
-const COPPER_PER = { gold: 100, silver: 10, copper: 1 };
 const COIN_COLORS = { gold: 'bg-[#FFD700]', silver: 'bg-gray-400', copper: 'bg-[#9E6649]' };
-
-const priceToCopper = (price) => (price?.value ? price.value * (COPPER_PER[price.currency] || 0) : 0);
-
-// Měďáky → „1 zl 2 st 5 m“ (jen nenulové mince).
-const formatCoins = (copperTotal) => {
-    const total = Math.round(copperTotal);
-    const parts = [[Math.floor(total / 100), 'zl'], [Math.floor((total % 100) / 10), 'st'], [total % 10, 'm']]
-        .filter(([amount]) => amount > 0)
-        .map(([amount, unit]) => `${amount} ${unit}`);
-    return parts.length ? parts.join(' ') : '0';
-};
+const KIND_LABELS = { weapon: 'Zbraň', armor: 'Zbroj', helmet: 'Helma', shield: 'Štít' };
+const SLOT_LABELS = { armor: 'Zbroj', helmet: 'Helma', shield: 'Štít' };
 
 const PriceTag = ({ price }) => {
-    if (!price?.value) return <span className="w-11 shrink-0" aria-hidden="true" />;
+    if (!price?.value) return null;
     return (
-        <span className="flex w-11 shrink-0 items-center justify-end gap-1 text-xs font-bold tabular-nums text-fl-text-muted" title="Katalogová cena">
+        <span className="flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums text-fl-text-muted" title="Katalogová cena">
             {String(price.value).replace('.', ',')}
             <span className={`h-2.5 w-2.5 rounded-full ${COIN_COLORS[price.currency] || 'bg-gray-400'}`} aria-hidden="true" />
         </span>
     );
 };
 
+/* Krátky popis štatistík predmetu pod názvom. */
+const statSummary = (item) => {
+    const parts = [];
+    if (item.kind === 'weapon') {
+        if (item.bonus) parts.push(`bonus ${item.bonus}${item.bonusMax && item.bonusMax !== item.bonus ? `/${item.bonusMax}` : ''}`);
+        if (item.damage) parts.push(`zran. ${item.damage}`);
+        if (item.range) parts.push(item.range);
+    } else if (KIND_LABELS[item.kind]) {
+        if (item.rating) parts.push(`${item.kind === 'shield' ? 'bonus' : 'zbroj'} ${item.rating}${item.ratingMax && item.ratingMax !== item.rating ? `/${item.ratingMax}` : ''}`);
+    }
+    parseModifiers(item.properties).forEach(modifier => {
+        parts.push(`${modifier.label.toUpperCase()} ${modifier.value > 0 ? '+' : '−'}${Math.abs(modifier.value)}`);
+    });
+    return parts.join(' · ');
+};
+
 /* Počet kusů ve slotu: nenápadné „1×“, větší stoh zvýrazněný; změna v malém menu. */
 const QuantityPicker = ({ item, onChange }) => {
     const menu = useAnchoredMenu();
     const qty = itemQty(item);
-    const limit = maxStack(item.weight);
+    const limit = maxStackFor(item.weight);
 
     return (
         <>
@@ -98,130 +102,85 @@ const QuantityPicker = ({ item, onChange }) => {
     );
 };
 
-const SheetInventory = ({ char, updateDeep, innerRef, handleAddInventorySlot, handleRemoveInventorySlot, handleClearInventory, totalWeight = 0, encumbranceLimit = 0, addItemToInventory }) => {
+const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInventorySlot, handleRemoveInventorySlot, handleClearInventory, totalWeight = 0, encumbranceLimit = 0 }) => {
     const { allItems } = useCatalog();
     const [swapRequest, setSwapRequest] = useState(null);
+    const [editIndex, setEditIndex] = useState(null);
 
-    const handleClearItem = (index) => {
-        updateDeep('inventory', index, 'name', '');
-        updateDeep('inventory', index, 'weight', 1);
-        updateDeep('inventory', index, 'qty', 1);
-    };
-
-    // Ze stohu se nasazuje po jednom kusu.
-    const takeOne = (index) => {
-        const qty = itemQty(char.inventory[index]);
-        if (qty > 1) updateDeep('inventory', index, 'qty', qty - 1);
-        else handleClearItem(index);
-    };
+    const findCatalogItem = (name) => (name?.trim() ? allItems.find((candidate) => candidate.Předmět === name.trim()) : null);
 
     const setQty = (index, qty) => {
         const item = char.inventory[index];
-        updateDeep('inventory', index, 'qty', Math.max(1, Math.min(maxStack(item.weight), qty)));
+        updateDeep('inventory', index, 'qty', Math.max(1, Math.min(maxStackFor(item.weight), qty)));
     };
 
     const setWeight = (index, weight) => {
         const item = char.inventory[index];
         updateDeep('inventory', index, 'weight', weight);
-        if (itemQty(item) > maxStack(weight)) updateDeep('inventory', index, 'qty', maxStack(weight));
+        if (itemQty(item) > maxStackFor(weight)) updateDeep('inventory', index, 'qty', maxStackFor(weight));
     };
 
-    const doEquipWeapon = (dbItem, targetIndex) => {
-        updateDeep('weapons', targetIndex, 'name', getItemName(dbItem));
-        updateDeep('weapons', targetIndex, 'bonus', dbItem.Bonus || '');
-        updateDeep('weapons', targetIndex, 'bonusMax', dbItem.Bonus || '');
-        updateDeep('weapons', targetIndex, 'damage', dbItem.Zranění || '');
-        updateDeep('weapons', targetIndex, 'range', dbItem.Dosah || getWeaponRange(dbItem));
-        updateDeep('weapons', targetIndex, 'note', dbItem.Vlastnosti || '');
-        updateDeep('weapons', targetIndex, 'weight', dbItem.Váha !== undefined ? parseWeight(dbItem.Váha) : 1);
-    };
-
-    const doEquipArmor = (dbItem, targetSlot) => {
-        updateDeep(targetSlot, null, 'name', getItemName(dbItem));
-        updateDeep(targetSlot, null, 'bonus', dbItem.Bonus || '');
-        updateDeep(targetSlot, null, 'rating', dbItem.Zbroj || '');
-        updateDeep(targetSlot, null, 'ratingMax', dbItem.Zbroj || '');
-        updateDeep(targetSlot, null, 'weight', dbItem.Váha !== undefined ? parseWeight(dbItem.Váha) : 1);
-    };
-
-    const getArmorTargetSlot = (dbItem) => {
-        const lowerName = getItemName(dbItem).toLowerCase();
-        if (lowerName.includes('štít')) return 'shield';
-        if (
-            lowerName.includes('helma') ||
-            lowerName.includes('čapka') ||
-            lowerName.includes('přilbice') ||
-            lowerName.includes('přilba') ||
-            lowerName.includes('klobouk')
-        ) {
-            return 'helmet';
+    /* Starý záznam iba s menom sa pri nasadení prepojí s katalógom. */
+    const resolveEquippable = (item) => {
+        if (isEquippable(item)) return { item, linked: false };
+        const catalogItem = findCatalogItem(item.name);
+        if (catalogItem && kindForCatalogItem(catalogItem) !== 'gear') {
+            return { item: linkItemToCatalog(item, catalogItem), linked: true };
         }
-        return 'armor';
+        return { item: null, linked: false };
     };
 
-    const handleEquip = (dbItem, inventoryIndex) => {
-        if (!dbItem) return;
+    const doEquip = (index, target, linkedItem) => {
+        updateChar(prev => {
+            let next = prev;
+            if (linkedItem) {
+                const inventory = [...prev.inventory];
+                inventory[index] = linkedItem;
+                next = { ...prev, inventory };
+            }
+            return equipFromInventory(next, index, target).char;
+        });
+    };
 
-        if (isWeaponItem(dbItem)) {
-            const emptyIndex = char.weapons.findIndex((weapon) => !weapon.name?.trim());
-            if (emptyIndex >= 0) {
-                doEquipWeapon(dbItem, emptyIndex);
-                takeOne(inventoryIndex);
+    const handleEquip = (index) => {
+        const { item, linked } = resolveEquippable(char.inventory[index]);
+        if (!item) return;
+        const linkedItem = linked ? item : null;
+
+        if (item.kind === 'weapon') {
+            const target = defaultEquipTarget(char, item);
+            if (target) {
+                doEquip(index, target, linkedItem);
                 return;
             }
-
             setSwapRequest({
-                dbItem,
-                inventoryIndex,
-                options: char.weapons.map((weapon, index) => ({ idx: index, current: weapon, type: 'weapon' })),
+                index, item, linkedItem,
+                options: char.weapons.map((weapon, slotIndex) => ({ idx: slotIndex, current: weapon, type: 'weapon', target: { slot: 'weapons', index: slotIndex } }))
             });
             return;
         }
 
-        if (isArmorItem(dbItem)) {
-            const targetSlot = getArmorTargetSlot(dbItem);
-            const currentInSlot = char[targetSlot];
-
-            if (!currentInSlot.name?.trim()) {
-                doEquipArmor(dbItem, targetSlot);
-                takeOne(inventoryIndex);
-                return;
-            }
-
-            setSwapRequest({
-                dbItem,
-                inventoryIndex,
-                options: [{ key: targetSlot, current: currentInSlot, type: 'armor' }],
-            });
+        const target = { slot: item.kind };
+        const current = getSlotItem(char, target);
+        if (isEmptyItem(current)) {
+            doEquip(index, target, linkedItem);
+            return;
         }
+        setSwapRequest({ index, item, linkedItem, options: [{ key: item.kind, current, type: 'armor', target }] });
     };
 
     const confirmSwap = (option) => {
         if (!swapRequest) return;
-        const { dbItem, inventoryIndex } = swapRequest;
-
-        const swappedOut = { name: option.current.name, weight: option.current.weight !== undefined ? option.current.weight : 1 };
-        if (itemQty(char.inventory[inventoryIndex]) > 1) {
-            // Ze stohu ubereme kus a odložená výbava jde do volného slotu.
-            takeOne(inventoryIndex);
-            if (swappedOut.name?.trim()) addItemToInventory?.(swappedOut);
-        } else {
-            updateDeep('inventory', inventoryIndex, 'name', swappedOut.name);
-            updateDeep('inventory', inventoryIndex, 'weight', swappedOut.weight);
-            updateDeep('inventory', inventoryIndex, 'qty', 1);
-        }
-
-        if (option.type === 'weapon') doEquipWeapon(dbItem, option.idx);
-        else doEquipArmor(dbItem, option.key);
-
+        doEquip(swapRequest.index, option.target, swapRequest.linkedItem);
         setSwapRequest(null);
     };
 
     const packWeight = char.inventory.reduce((sum, item) => sum + stackWeight(item), 0);
-    const findCatalogItem = (name) => (name ? allItems.find((candidate) => candidate.Předmět === name) : null);
-    const packValue = char.inventory.reduce((sum, item) => sum + priceToCopper(findCatalogItem(item.name?.trim())?.price) * itemQty(item), 0);
+    const priceOf = (item) => item.price || findCatalogItem(item.name)?.price || null;
+    const packValue = char.inventory.reduce((sum, item) => sum + (isEmptyItem(item) ? 0 : priceToCopper(priceOf(item)) * itemQty(item)), 0);
     const loadRatio = encumbranceLimit > 0 ? totalWeight / encumbranceLimit : 0;
     const isOverencumbered = encumbranceLimit > 0 && totalWeight > encumbranceLimit;
+    const editedItem = editIndex !== null ? char.inventory[editIndex] : null;
 
     return (
         <Card innerRef={innerRef}>
@@ -249,54 +208,80 @@ const SheetInventory = ({ char, updateDeep, innerRef, handleAddInventorySlot, ha
             )}
             <div className="space-y-2">
                 {char.inventory.map((item, index) => {
-                    const dbItem = findCatalogItem(item.name);
-                    const isEquipable = isWeaponItem(dbItem) || isArmorItem(dbItem);
+                    const filled = !isEmptyItem(item);
+                    const canEquip = filled && Boolean(resolveEquippable(item).item);
+                    const summary = filled ? statSummary(item) : '';
+                    const damaged = filled && isDamaged(item);
 
                     return (
-                        <div key={index} className="flex items-center gap-1 rounded-lg border border-fl-border bg-fl-paper-bright p-1 transition-colors hover:border-fl-primary/50">
-                            {item.name?.trim() ? (
-                                <QuantityPicker item={item} onChange={(qty) => setQty(index, qty)} />
-                            ) : (
-                                <span className="w-9 shrink-0" aria-hidden="true" />
-                            )}
-                            <div className="min-w-0 flex-1">
-                            <ItemAutocomplete
-                                className="min-h-10 w-full bg-transparent px-2 text-sm font-bold text-fl-surface placeholder:font-normal placeholder:text-fl-text-muted focus:outline-none"
-                                placeholder="Předmět..."
-                                value={item.name}
-                                onChange={(value) => updateDeep('inventory', index, 'name', value)}
-                                onSelect={(selected) => {
-                                    updateDeep('inventory', index, 'name', selected.Předmět);
-                                    if (selected.Váha !== undefined) {
-                                        setWeight(index, parseWeight(selected.Váha));
-                                    }
-                                }}
-                            />
-                            </div>
-                            <PriceTag price={dbItem?.price} />
-                            <WeightSelect value={item.weight} onChange={(value) => setWeight(index, value)} />
-
-                            {isEquipable && (
+                        <div key={item.id || index} className={`rounded-lg border bg-fl-paper-bright p-1 transition-colors hover:border-fl-primary/50 ${damaged ? 'border-amber-600/60' : 'border-fl-border'}`}>
+                            <div className="flex items-center gap-1">
+                                {filled ? (
+                                    <QuantityPicker item={item} onChange={(qty) => setQty(index, qty)} />
+                                ) : (
+                                    <span className="w-9 shrink-0" aria-hidden="true" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                    <ItemAutocomplete
+                                        className="min-h-10 w-full bg-transparent px-2 text-sm font-bold text-fl-surface placeholder:font-normal placeholder:text-fl-text-muted focus:outline-none"
+                                        placeholder="Předmět..."
+                                        value={item.name}
+                                        onChange={(value) => updateDeep('inventory', index, 'name', value)}
+                                        onSelect={(selected) => {
+                                            // Výběr z katalogu: předmět dostane všechny hodnoty, počet zůstane.
+                                            const next = itemFromCatalog(selected, { id: item.id });
+                                            const qty = Math.min(itemQty(item), maxStackFor(next.weight));
+                                            updateChar(prev => {
+                                                const inventory = [...prev.inventory];
+                                                inventory[index] = { ...next, qty };
+                                                return { ...prev, inventory };
+                                            });
+                                        }}
+                                    />
+                                </div>
+                                {canEquip && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleEquip(index)}
+                                        aria-label={`Nasadit ${item.name}`}
+                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fl-primary/10 text-fl-primary shadow-sm transition-colors hover:bg-fl-primary hover:text-white active:bg-fl-primary active:text-white"
+                                        title="Nasadit"
+                                    >
+                                        <ArrowUpRight size={15} strokeWidth={2.5} />
+                                    </button>
+                                )}
                                 <button
                                     type="button"
-                                    onClick={() => handleEquip(dbItem, index)}
-                                    aria-label={`Nasadit ${item.name}`}
-                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fl-primary/10 text-fl-primary shadow-sm transition-colors hover:bg-fl-primary hover:text-white active:bg-fl-primary active:text-white"
-                                    title="Nasadit"
+                                    onClick={() => handleRemoveInventorySlot(index)}
+                                    aria-label={`Odstranit slot ${item.name || index + 1}`}
+                                    className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-fl-text-muted transition-colors hover:bg-red-900/20 hover:text-red-700 active:bg-red-900/20"
+                                    title="Odstranit slot"
                                 >
-                                    <ArrowUpRight size={15} strokeWidth={2.5} />
+                                    <X size={15} />
                                 </button>
-                            )}
+                            </div>
 
-                            <button
-                                type="button"
-                                onClick={() => handleRemoveInventorySlot(index)}
-                                aria-label={`Odstranit slot ${item.name || index + 1}`}
-                                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-fl-text-muted transition-colors hover:bg-red-900/20 hover:text-red-700 active:bg-red-900/20"
-                                title="Odstranit slot"
-                            >
-                                <X size={15} />
-                            </button>
+                            {filled && (
+                                <div className="flex items-center gap-2 pb-0.5 pl-10 pr-1">
+                                    <WeightSelect value={item.weight} onChange={(value) => setWeight(index, value)} />
+                                    <span className={`min-w-0 flex-1 truncate text-[11px] ${damaged ? 'font-bold text-amber-700 dark:text-amber-300' : 'text-fl-text-muted'}`}>
+                                        {KIND_LABELS[item.kind] && <span className="font-bold text-fl-primary">{KIND_LABELS[item.kind]}</span>}
+                                        {KIND_LABELS[item.kind] && summary ? ' · ' : ''}
+                                        {summary}
+                                        {item.notes && <span className="italic">{summary || KIND_LABELS[item.kind] ? ' · ' : ''}{item.notes}</span>}
+                                    </span>
+                                    <PriceTag price={priceOf(item)} />
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditIndex(index)}
+                                        aria-label={`Upravit ${item.name}`}
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-fl-primary transition-colors hover:bg-fl-primary/15"
+                                        title="Upravit předmět"
+                                    >
+                                        <Pencil size={14} />
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     );
                 })}
@@ -323,11 +308,27 @@ const SheetInventory = ({ char, updateDeep, innerRef, handleAddInventorySlot, ha
 
             {swapRequest && (
                 <EquipSwapModal
-                    itemData={swapRequest.dbItem}
+                    itemData={swapRequest.item}
                     slotType={swapRequest.options[0].type}
                     options={swapRequest.options}
                     onConfirm={confirmSwap}
                     onCancel={() => setSwapRequest(null)}
+                />
+            )}
+
+            {editedItem && (
+                <ItemEditorModal
+                    item={editedItem}
+                    onClose={() => setEditIndex(null)}
+                    onSave={(next) => {
+                        updateChar(prev => {
+                            const inventory = [...prev.inventory];
+                            const qty = Math.min(itemQty(next), maxStackFor(next.weight));
+                            inventory[editIndex] = { ...next, qty };
+                            return { ...prev, inventory };
+                        });
+                        setEditIndex(null);
+                    }}
                 />
             )}
         </Card>

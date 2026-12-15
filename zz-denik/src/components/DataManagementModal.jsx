@@ -151,6 +151,8 @@ export default function DataManagementModal({
 
     // Prepare JSON strings
     const allDataStr = JSON.stringify(savedChars, null, 2);
+    // Pôvodné dáta spred prevodu výbavy na jednotný tvar (ak k nemu došlo).
+    const legacyBackupStr = localStorage.getItem('fl_characters_backup_v1');
     const singleDataStr = JSON.stringify(char, null, 2);
     const dateStr = new Date().toISOString().slice(0, 10);
 
@@ -331,6 +333,23 @@ export default function DataManagementModal({
                                     </button>
                                 </div>
                             </div>
+
+                            {legacyBackupStr && (
+                                <div className="space-y-2 rounded-lg border border-fl-border bg-fl-paper/40 p-3">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-fl-primary">
+                                        Záloha před převodem výbavy (1.8.x)
+                                    </h4>
+                                    <p className="text-xs text-fl-text-muted">
+                                        Původní data všech postav uložená před převodem zbraní, zbroje a batohu na nový formát.
+                                    </p>
+                                    <button
+                                        onClick={() => handleDownloadFile(legacyBackupStr, 'fl_backup_pred_prevodem_1_8.json')}
+                                        className="flex w-full items-center justify-center gap-2 p-2.5 bg-fl-paper border border-fl-border rounded hover:border-fl-primary text-fl-primary hover:text-white transition-colors text-xs font-bold uppercase"
+                                    >
+                                        <Download size={16} /> Stáhnout původní zálohu
+                                    </button>
+                                </div>
+                            )}
 
                             <div className="h-px bg-fl-border/40" />
 

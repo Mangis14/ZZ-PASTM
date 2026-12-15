@@ -19,6 +19,7 @@ import SpellPicker from './spells/SpellPicker';
 import { useCatalog } from '../context/CatalogContext';
 import { confirmAction } from './common/ConfirmDialog';
 import { hapticTick } from '../native/platform';
+import { emptyItem } from '../utils/gear';
 
 const DEFAULT_COLLAPSED_SECTIONS = {
     profile: true,
@@ -68,7 +69,7 @@ const loadSheetLayout = (characterId) => {
     }
 };
 
-const CharacterSheet = ({ char, updateField, updateDeep, addItemToInventory, removeInventorySlot, onRoll, refs, scrollToSection, setCurrentView, onModalStateChange, onApplyTalentAction, onResetFight, onAdvanceQuarterDay, onTalentRankChanged, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onOpenCriticalTable, onActivateBladeOption, onCombatAttack, totalWeight, encumbranceLimit, isOverencumbered }) => {
+const CharacterSheet = ({ char, updateField, updateDeep, updateChar, addItemToInventory, removeInventorySlot, onRoll, onParry, onApplyStrengthDamage, skillModifiers, refs, scrollToSection, setCurrentView, onModalStateChange, onApplyTalentAction, onResetFight, onAdvanceQuarterDay, onTalentRankChanged, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onOpenCriticalTable, onActivateBladeOption, onCombatAttack, totalWeight, encumbranceLimit, isOverencumbered }) => {
     const { talents: catalogTalents } = useCatalog();
     const [layout, setLayout] = useState(() => loadSheetLayout(char.id));
     const [customizing, setCustomizing] = useState(false);
@@ -271,7 +272,7 @@ const CharacterSheet = ({ char, updateField, updateDeep, addItemToInventory, rem
 
     // --- INVENTORY HANDLER ---
     const handleAddInventorySlot = () => {
-        const newInv = [...char.inventory, { name: '', weight: 1 }];
+        const newInv = [...char.inventory, emptyItem()];
         updateField('inventory', newInv);
     };
 
@@ -284,13 +285,13 @@ const CharacterSheet = ({ char, updateField, updateDeep, addItemToInventory, rem
             danger: true
         });
         if (!confirmed) return;
-        updateField('inventory', char.inventory.map(() => ({ name: '', weight: 1, qty: 1 })));
+        updateField('inventory', char.inventory.map(() => emptyItem()));
     };
 
     const handleAddWeaponSlot = () => {
         const newWeapons = [
             ...char.weapons,
-            { name: '', bonus: '', damage: '', range: '', note: '', weight: 1 },
+            emptyItem('weapon'),
         ];
         updateField('weapons', newWeapons);
     };
@@ -398,13 +399,16 @@ const CharacterSheet = ({ char, updateField, updateDeep, addItemToInventory, rem
             </SheetTile>
 
             <SheetTile {...tileProps('skills')} title="Dovednosti" icon={Star} summary={`${developedSkills} rozvinutých dovedností`} innerRef={refs.skills}>
-                <SheetSkills char={char} updateField={updateField} onRoll={onRoll} />
+                <SheetSkills char={char} updateField={updateField} onRoll={onRoll} skillModifiers={skillModifiers} />
             </SheetTile>
 
             <SheetTile {...tileProps('combat')} title="Boj" icon={Sword} summary={`${equippedWeapons} zbraně · Zbroj ${char.armor.rating || 0} · Štít ${char.shield.rating || 0}`} innerRef={refs.combat}>
                 <SheetCombat
                     char={char}
                     updateDeep={updateDeep}
+                    updateChar={updateChar}
+                    onParry={onParry}
+                    onApplyStrengthDamage={onApplyStrengthDamage}
                     handleAddWeaponSlot={handleAddWeaponSlot}
                     addItemToInventory={addItemToInventory}
                     onResetFight={onResetFight}
@@ -418,7 +422,7 @@ const CharacterSheet = ({ char, updateField, updateDeep, addItemToInventory, rem
             </SheetTile>
 
             <SheetTile {...tileProps('inventory')} title="Inventář" icon={Backpack} summary={`Zátěž ${totalWeight}/${encumbranceLimit} · ${filledInventory} předmětů · ${char.inventory.length} slotů`} innerRef={refs.inventory} tone={inventoryTone}>
-                <SheetInventory char={char} updateDeep={updateDeep} handleAddInventorySlot={handleAddInventorySlot} handleRemoveInventorySlot={removeInventorySlot} handleClearInventory={handleClearInventory} totalWeight={totalWeight} encumbranceLimit={encumbranceLimit} addItemToInventory={addItemToInventory} />
+                <SheetInventory char={char} updateDeep={updateDeep} updateChar={updateChar} handleAddInventorySlot={handleAddInventorySlot} handleRemoveInventorySlot={removeInventorySlot} handleClearInventory={handleClearInventory} totalWeight={totalWeight} encumbranceLimit={encumbranceLimit} addItemToInventory={addItemToInventory} />
             </SheetTile>
 
             <SheetTile {...tileProps('mounts')} title="Zvířata a sluhové" icon={Shield} summary={mountCount === 0 ? 'Žádná zvířata ani sluhové' : `${mountCount} záznamů`}>

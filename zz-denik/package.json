@@ -4,8 +4,11 @@
   "version": "1.8.6",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/ensure_catalog.js",
     "dev": "vite --host",
+    "prebuild": "node scripts/ensure_catalog.js",
     "build": "vite build",
+    "test": "node --test \"tests/**/*.test.js\"",
     "preview": "vite preview",
     "catalog:import": "node backend/importCatalog.js",
     "catalog:sync-google": "node backend/syncGoogleSources.js --import",

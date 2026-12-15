@@ -6,6 +6,8 @@ import MoneyInput from './components/common/MoneyInput';
 import { CATEGORY_ORDER, useCatalog } from './context/CatalogContext';
 import { registerBackHandler, hapticTick } from './native/platform';
 import { calculateBargain, copperToMoney } from './utils/commerce';
+import { itemFromCatalog } from './utils/gear';
+import { formatCoins, moneyToCopper } from './utils/money';
 import { parseWeight } from './utils/items';
 import { getTalentRank, isHalfElf } from './utils/talents';
 import { effectiveWillpower } from './utils/kin';
@@ -146,7 +148,7 @@ const PriceDisplay = ({ price, cena, size = 'sm' }) => {
 };
 
 // Cart Panel Component
-const CartPanel = ({ cart, removeFromCart, incrementCart, completelyRemoveCart, clearCart, addItemToInventory, char, onBargain }) => {
+const CartPanel = ({ cart, removeFromCart, incrementCart, completelyRemoveCart, clearCart, onBuyToInventory, char, onBargain }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [agreedPrice, setAgreedPrice] = useState({ gold: 0, silver: 0, copper: 0 });
     const [bargainSpent, setBargainSpent] = useState(1);
@@ -199,17 +201,13 @@ const CartPanel = ({ cart, removeFromCart, incrementCart, completelyRemoveCart, 
         hapticTick(20);
     };
 
+    // Platí se dohodnutá cena; když není vyplněná, katalogová (po případné slevě).
+    const agreedCopper = moneyToCopper(agreedPrice);
+    const payCopper = agreedCopper > 0 ? agreedCopper : (bargain ? bargain.discountedCopper : totalCopper);
+
     const handleCheckout = () => {
-        cart.forEach(item => {
-            for (let i = 0; i < item.qty; i++) {
-                if (addItemToInventory) {
-                    addItemToInventory({
-                        name: item.Předmět,
-                        weight: parseWeight(item.Váha)
-                    });
-                }
-            }
-        });
+        const purchased = cart.flatMap(item => Array.from({ length: item.qty }, () => item));
+        if (!onBuyToInventory?.(purchased, payCopper)) return;
         clearCart();
         setAgreedPrice({ gold: 0, silver: 0, copper: 0 });
         setIsOpen(false);
@@ -353,7 +351,7 @@ const CartPanel = ({ cart, removeFromCart, incrementCart, completelyRemoveCart, 
                             className="w-full min-h-12 py-3 bg-green-700 dark:bg-green-800 text-white hover:bg-green-800 dark:hover:bg-green-700 rounded-xl font-bold uppercase text-sm tracking-wider flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-md"
                         >
                             <Check size={18} aria-hidden="true" />
-                            Přidat vše do batohu
+                            {payCopper > 0 ? `Zaplatit ${formatCoins(payCopper)} a přidat do batohu` : 'Přidat vše do batohu'}
                         </button>
                     </div>
                 </div>
@@ -509,7 +507,7 @@ const ManyThingsFilter = ({ rank, wp, characterRank, willpower, psychicPower, wp
     );
 };
 
-const ZboziSection = ({ addItemToInventory, equipItem, char, onBargain, manyThingsCharacterRank = 0, willpower = null, psychicPower = false }) => {
+const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, onBargain, manyThingsCharacterRank = 0, willpower = null, psychicPower = false }) => {
     const { itemsByCategory, allItems } = useCatalog();
     const [initialBrowseState] = useState(loadBrowseState);
     const [search, setSearch] = useState(initialBrowseState.search);
@@ -1128,12 +1126,8 @@ const ZboziSection = ({ addItemToInventory, equipItem, char, onBargain, manyThin
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => {
-                                                if (addItemToInventory) {
-                                                    addItemToInventory({
-                                                        name: item.Předmět,
-                                                        weight: parseWeight(item.Váha)
-                                                    });
-                                                }
+                                                // Zdarma do batohu (kořist, dar) – s úplnými hodnotami z katalogu.
+                                                if (addItemToInventory) addItemToInventory(itemFromCatalog(item));
                                             }}
                                             className="flex-1 min-h-11 bg-fl-paper border border-fl-border text-fl-primary hover:text-white hover:border-fl-primary hover:bg-fl-primary rounded-lg text-xs font-bold uppercase transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-sm"
                                         >
@@ -1185,7 +1179,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, char, onBargain, manyThin
                 incrementCart={incrementCart}
                 completelyRemoveCart={completelyRemoveCart}
                 clearCart={clearCart}
-                addItemToInventory={addItemToInventory}
+                onBuyToInventory={onBuyToInventory}
                 char={char}
                 onBargain={onBargain}
             />
