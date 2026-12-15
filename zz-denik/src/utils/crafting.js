@@ -313,7 +313,8 @@ export const parseTalentRequirement = (text) => {
     return result;
 };
 
-const charTalentRank = (char, name) => {
+/* Úroveň talentu postavy podľa mena alebo id (bez diakritiky); 0 = nemá. */
+export const charTalentRank = (char, name) => {
     const key = normalizeSearchText(name);
     return (char?.talents || []).reduce((best, talent) => {
         const matches = normalizeSearchText(talent?.name) === key || normalizeSearchText(talent?.id) === key;

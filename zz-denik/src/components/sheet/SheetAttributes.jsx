@@ -16,6 +16,7 @@ import {
     Utensils
 } from 'lucide-react';
 import { confirmAction } from '../common/ConfirmDialog';
+import { clampExperience, clampWillpower, EXPERIENCE_MAX, WILLPOWER_MAX } from '../../utils/resources';
 
 const StepButton = ({ onClick, label, compact = false, disabled = false, gameAction = false }) => (
     <button
@@ -168,27 +169,65 @@ const ConditionButton = ({ condition, active, onToggle }) => {
     );
 };
 
-const ResourceCounter = ({ label, value, icon: Icon, onChange }) => (
-    <div className="flex items-center gap-3 rounded-lg border border-fl-paper bg-fl-card p-3 shadow-sm">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fl-paper text-fl-primary">
-            <Icon size={18} />
+/* Počítadlo zdroja s pevným stropom (Vůle 0–10, Zkušenosti 0–25).
+   Hlavička s ikonou, potom −/hodnota/+ ako pri vlastnostiach a pod tým
+   tenký ukazovateľ: pri malom maxime dieliky, pri veľkom súvislý pruh. */
+const ResourceCounter = ({ label, value, max, icon: Icon, onChange, clamp }) => {
+    const current = clamp(value);
+    const atMax = current >= max;
+    const segmented = max <= 12;
+
+    return (
+        <div role="group" aria-label={label} className="rounded-lg border border-fl-paper bg-fl-card px-2 py-2.5 shadow-sm">
+            <div className="mb-2 flex min-w-0 items-center gap-1.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-fl-paper text-fl-primary">
+                    <Icon size={13} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[10px] font-bold uppercase tracking-wider text-fl-text-muted">{label}</span>
+            </div>
+
+            <div className="flex items-center justify-between gap-1">
+                <StepButton
+                    label={`Snížit ${label}`}
+                    onClick={() => onChange(clamp(current - 1))}
+                    disabled={current <= 0}
+                    gameAction
+                />
+                <div
+                    className={`whitespace-nowrap text-center font-serif text-3xl font-bold leading-none tabular-nums ${atMax ? 'text-fl-primary' : 'text-fl-surface'}`}
+                    title={atMax ? `${label} je na maximu (${max})` : undefined}
+                >
+                    {current}
+                    <span className="ml-0.5 text-base text-fl-text-muted">/{max}</span>
+                </div>
+                <StepButton
+                    label={`Zvýšit ${label}`}
+                    onClick={() => onChange(clamp(current + 1))}
+                    disabled={atMax}
+                    gameAction
+                />
+            </div>
+
+            {segmented ? (
+                <div className="mt-2.5 flex gap-0.5" aria-hidden="true">
+                    {Array.from({ length: max }, (_, index) => (
+                        <span
+                            key={index}
+                            className={`h-1.5 flex-1 rounded-full transition-colors ${index < current ? 'bg-fl-primary' : 'bg-fl-paper'}`}
+                        />
+                    ))}
+                </div>
+            ) : (
+                <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-fl-paper" aria-hidden="true">
+                    <div
+                        className="h-full rounded-full bg-fl-primary transition-[width] duration-200"
+                        style={{ width: `${max > 0 ? (current / max) * 100 : 0}%` }}
+                    />
+                </div>
+            )}
         </div>
-        <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-fl-text-muted">{label}</div>
-            <div className="font-serif text-3xl font-bold leading-none tabular-nums text-fl-surface">{value || 0}</div>
-        </div>
-        <div className="flex items-center gap-1.5">
-            <StepButton
-                compact
-                label={`Snížit ${label}`}
-                onClick={() => onChange(Math.max(0, (value || 0) - 1))}
-                disabled={(value || 0) <= 0}
-                gameAction
-            />
-            <StepButton compact gameAction label={`Zvýšit ${label}`} onClick={() => onChange((value || 0) + 1)} />
-        </div>
-    </div>
-);
+    );
+};
 
 const SheetAttributes = ({ char, updateField, onRoll, innerRef }) => {
     const activeConditionCount = CONDITIONS.filter(condition => char.conditions?.[condition.id]).length;
@@ -228,9 +267,23 @@ const SheetAttributes = ({ char, updateField, onRoll, innerRef }) => {
                 </div>
             </section>
 
-            <section className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
-                <ResourceCounter label="Vůle" value={char.willpower} icon={Sparkles} onChange={(value) => updateField('willpower', value)} />
-                <ResourceCounter label="Zkušenosti" value={char.experience} icon={Star} onChange={(value) => updateField('experience', value)} />
+            <section className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                <ResourceCounter
+                    label="Vůle"
+                    value={char.willpower}
+                    max={WILLPOWER_MAX}
+                    clamp={clampWillpower}
+                    icon={Sparkles}
+                    onChange={(value) => updateField('willpower', value)}
+                />
+                <ResourceCounter
+                    label="Zkušenosti"
+                    value={char.experience}
+                    max={EXPERIENCE_MAX}
+                    clamp={clampExperience}
+                    icon={Star}
+                    onChange={(value) => updateField('experience', value)}
+                />
             </section>
         </div>
     );

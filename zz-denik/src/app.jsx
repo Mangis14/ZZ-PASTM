@@ -21,6 +21,7 @@ import { hasPsychicPower, syncKinTalents } from './utils/kin';
 import { stackWeight } from './utils/items';
 import { applyCraftResult, planCraft } from './utils/crafting';
 import { formatQty } from './utils/format';
+import { clampCharacterResources, clampExperience, clampWillpower, gainWillpower, WILLPOWER_MAX } from './utils/resources';
 import {
   defaultEquipTarget, emptyItem, equipItem, gearSkillModifiers, getSlotItem, isEmptyItem,
   itemFromCatalog, migrateCharacter, putInInventory, wearGear, SCHEMA_VERSION
@@ -157,10 +158,11 @@ const normalizeCharacter = (oldChar) => {
   // Verzia schémy sa berie z uloženej postavy, nie z predvolenej.
   const migrated = migrateCharacter({ ...merged, schemaVersion: oldChar.schemaVersion });
   // Batoh je zoznam predmetov – prázdne riadky zo starších verzií sa vynechajú.
-  return {
+  // Vůle a Zkušenosti majú pevný strop (utils/resources.js) – orežú sa aj staré/importované hodnoty.
+  return clampCharacterResources({
     ...migrated,
     inventory: (migrated.inventory || []).filter(item => !isEmptyItem(item))
-  };
+  });
 };
 
 const THEME_META_COLORS = { light: '#fdfaf3', dark: '#1a2030' };
@@ -534,7 +536,12 @@ const App = () => {
         current = current[key];
         source = nextSource;
       }
-      current[parts[parts.length - 1]] = value;
+      // Vůle a Zkušenosti nikdy neprekročia strop ani neklesnú pod 0.
+      current[parts[parts.length - 1]] = path === 'willpower'
+        ? clampWillpower(value)
+        : path === 'experience'
+          ? clampExperience(value)
+          : value;
       return newChar;
     });
   };
@@ -860,10 +867,16 @@ const App = () => {
       const alreadyGainedWillpower = Boolean(prev.talentState?.fearWillpowerUsedThisFight);
 
       if (fearlessRank >= 4 && !alreadyGainedWillpower) {
-        showToast('Nebojácný: za první útok strachem získáváš 1 bod vůle.', 'info');
+        const gain = gainWillpower(prev.willpower, 1);
+        showToast(
+          gain.capped
+            ? `Nebojácný: Vůle je na maximu (${WILLPOWER_MAX}), bod vůle navíc propadá.`
+            : 'Nebojácný: za první útok strachem získáváš 1 bod vůle.',
+          'info'
+        );
         return {
           ...prev,
-          willpower: (Number(prev.willpower) || 0) + 1,
+          willpower: gain.value,
           talentState: { ...prev.talentState, fearWillpowerUsedThisFight: true }
         };
       }
@@ -906,7 +919,7 @@ const App = () => {
 
         return {
           ...prev,
-          willpower: requiresCost ? (Number(prev.willpower) || 0) - 1 : prev.willpower,
+          willpower: requiresCost ? clampWillpower((Number(prev.willpower) || 0) - 1) : prev.willpower,
           attributes: {
             ...prev.attributes,
             empathy: { ...empathy, current: nextEmpathy }
@@ -990,7 +1003,7 @@ const App = () => {
 
     setChar(prev => ({
       ...prev,
-      willpower: Math.max(0, (Number(prev.willpower) || 0) - 1),
+      willpower: clampWillpower((Number(prev.willpower) || 0) - 1),
       talentState: {
         ...prev.talentState,
         ...(option === 'ignore-armor'
@@ -1195,7 +1208,7 @@ const App = () => {
         showToast(`${action.actionLabel || 'Talent'} přidal ${amount} ${currency === 'gold' ? 'zlatých' : 'stříbrných'}.`);
         return {
           ...prev,
-          willpower: prev.willpower - spent,
+          willpower: clampWillpower((Number(prev.willpower) || 0) - spent),
           money: { ...prev.money, [currency]: (Number(prev.money?.[currency]) || 0) + amount }
         };
       }
@@ -1203,7 +1216,7 @@ const App = () => {
       if (action.type === 'item' && action.item?.name) {
         const entry = { name: action.item.name, weight: Number(action.item.weight) || 0 };
         showToast(`${action.actionLabel || 'Talent'} našel: ${entry.name}`);
-        return putInInventory({ ...prev, willpower: prev.willpower - spent }, entry).char;
+        return putInInventory({ ...prev, willpower: clampWillpower((Number(prev.willpower) || 0) - spent) }, entry).char;
       }
 
       if (action.type === 'poison') {
@@ -1213,7 +1226,7 @@ const App = () => {
           quickApply: Boolean(action.quickApply)
         });
         showToast(`${action.actionLabel || 'Talent'} vytvořil: ${entry.name}`);
-        return putInInventory({ ...prev, willpower: prev.willpower - spent }, entry).char;
+        return putInInventory({ ...prev, willpower: clampWillpower((Number(prev.willpower) || 0) - spent) }, entry).char;
       }
 
       if (action.type === 'heal') {
@@ -1242,7 +1255,7 @@ const App = () => {
         }
 
         showToast(`${action.actionLabel || 'Talent'} obnovil ${healed} bodů vlastnosti.`);
-        return { ...prev, willpower: prev.willpower - spent, attributes };
+        return { ...prev, willpower: clampWillpower((Number(prev.willpower) || 0) - spent), attributes };
       }
 
       if (action.type === 'effect') {
@@ -1261,7 +1274,7 @@ const App = () => {
           showToast(`${action.actionLabel || 'Talent'} připravil +${amount} ke zranění příštího útoku.`, 'info');
           return {
             ...prev,
-            willpower: prev.willpower - spent,
+            willpower: clampWillpower((Number(prev.willpower) || 0) - spent),
             talentState: {
               ...prev.talentState,
               pendingAttackBonus: (Number(prev.talentState?.pendingAttackBonus) || 0) + amount,
@@ -1275,7 +1288,7 @@ const App = () => {
           showToast(`Zpomalení času přidalo ${amount} bojových akcí.`, 'info');
           return {
             ...prev,
-            willpower: prev.willpower - spent,
+            willpower: clampWillpower((Number(prev.willpower) || 0) - spent),
             talentState: {
               ...prev.talentState,
               bonusCombatActions: (Number(prev.talentState?.bonusCombatActions) || 0) + amount,
@@ -1286,7 +1299,7 @@ const App = () => {
 
         const result = action.resultLabel ? `: ${amount} ${action.resultLabel}` : '';
         showToast(`${action.actionLabel || 'Talent'}${result}.`, 'info');
-        return { ...prev, willpower: prev.willpower - spent };
+        return { ...prev, willpower: clampWillpower((Number(prev.willpower) || 0) - spent) };
       }
 
       return prev;
@@ -1300,7 +1313,7 @@ const App = () => {
       return false;
     }
 
-    setChar(prev => ({ ...prev, willpower: Math.max(0, (Number(prev.willpower) || 0) - safeSpent) }));
+    setChar(prev => ({ ...prev, willpower: clampWillpower((Number(prev.willpower) || 0) - safeSpent) }));
     showToast(`${talentName}: cena snížena o ${discountPercent} %.`, 'info');
     return true;
   };

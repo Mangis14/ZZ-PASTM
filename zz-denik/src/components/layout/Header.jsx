@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, Backpack, CircleDollarSign, HeartPulse, Menu, Sparkles } from 'lucide-react';
+import { clampWillpower, WILLPOWER_MAX } from '../../utils/resources';
 
 const StatusChip = ({ icon: Icon, label, shortLabel, value, tone = 'default', onClick }) => {
     const toneClasses = {
@@ -152,7 +153,7 @@ const Header = ({
                         tone={activeConditions > 0 ? 'danger' : 'default'}
                         onClick={() => onNavigate('attributes')}
                     />
-                    <StatusChip icon={Sparkles} label="Vůle" shortLabel="Vůle" value={char.willpower || 0} onClick={() => onNavigate('attributes')} />
+                    <StatusChip icon={Sparkles} label="Vůle" shortLabel="Vůle" value={`${clampWillpower(char.willpower)}/${WILLPOWER_MAX}`} onClick={() => onNavigate('attributes')} />
                     <StatusChip
                         icon={Backpack}
                         label="Zátěž"
