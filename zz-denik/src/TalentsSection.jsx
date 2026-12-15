@@ -3,8 +3,10 @@ import { Search, ChevronDown, Star, Shield, Zap, Users } from 'lucide-react';
 import { useCatalog } from './context/CatalogContext';
 import { KIN_TALENTS } from './data/kin_talents';
 import { confirmKinTalent } from './utils/kin';
+import { searchItems } from './utils/search';
+import Highlight, { DidYouMean } from './components/common/Highlight';
 
-const TalentCard = ({ talent, isExpanded, onToggle, knownTalent, onLearnTalent }) => {
+const TalentCard = ({ talent, isExpanded, onToggle, knownTalent, onLearnTalent, query = '' }) => {
     const maxRank = talent.ranks?.length || 1;
     const isKnown = Boolean(knownTalent);
     const isMaxRank = isKnown && knownTalent.rank >= maxRank;
@@ -27,7 +29,7 @@ const TalentCard = ({ talent, isExpanded, onToggle, knownTalent, onLearnTalent }
                         {talent.kin ? <Users size={16} /> : talent.profession ? <Shield size={16} /> : <Star size={16} />}
                     </div>
                     <div className="min-w-0">
-                        <h4 className="font-bold text-fl-surface uppercase tracking-wide text-sm break-words">{talent.name}</h4>
+                        <h4 className="font-bold text-fl-surface uppercase tracking-wide text-sm break-words"><Highlight text={talent.name} query={query} /></h4>
                         {(talent.profession || talent.kin) && <span className="text-[10px] font-mono text-fl-primary uppercase">{talent.profession || `Rodový – ${talent.kin}`}</span>}
                     </div>
                 </div>
@@ -118,12 +120,13 @@ const TalentsSection = ({ char, onLearnTalent }) => {
             ...KIN_TALENTS.map(t => ({ ...t, _source: 'kin' }))
         ];
 
-        return allTalents.filter(t =>
-            t.name.toLowerCase().includes(lowerSearch) ||
-            (t.profession && t.profession.toLowerCase().includes(lowerSearch)) ||
-            (t.kin && t.kin.toLowerCase().includes(lowerSearch)) ||
-            t.ranks.some(r => r.description.toLowerCase().includes(lowerSearch))
-        );
+        // Hľadanie bez diakritiky a s preklepmi, zoradené podľa zhody.
+        return searchItems(allTalents, search, t => [
+            { text: t.name, weight: 1 },
+            { text: t.profession, weight: 0.6 },
+            { text: t.kin, weight: 0.6 },
+            { text: (t.ranks || []).map(r => r.description).join(' '), weight: 0.3 }
+        ]);
     }, [activeTab, catalogTalents, search]);
 
     const isSearching = search.trim().length > 0;
@@ -194,11 +197,20 @@ const TalentsSection = ({ char, onLearnTalent }) => {
                             onToggle={() => toggleExpand(talent.id)}
                             knownTalent={knownTalents.find(item => item.id === talent.id)}
                             onLearnTalent={onLearnTalent ? handleLearnTalent : undefined}
+                            query={search}
                         />
                     ))
                 ) : (
                     <div className="text-center py-10 text-fl-text-muted italic">
                         Žádné talenty nenalezeny...
+                        {search.trim() && (
+                            <DidYouMean
+                                className="mt-2 not-italic"
+                                names={[...(catalogTalents.profession || []), ...(catalogTalents.general || []), ...KIN_TALENTS].map(t => t.name)}
+                                query={search}
+                                onPick={setSearch}
+                            />
+                        )}
                     </div>
                 )}
             </div>

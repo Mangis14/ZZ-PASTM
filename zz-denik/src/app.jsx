@@ -79,7 +79,7 @@ const defaultCharacter = {
   armor: emptyItem('armor'),
   helmet: emptyItem('helmet'),
   shield: emptyItem('shield'),
-  inventory: Array.from({ length: 10 }, () => emptyItem()),
+  inventory: [], // batoh je zoznam predmetov bez prázdnych riadkov
   consumables: { food: 0, water: 0, arrows: 0, torches: 0, alcohol: 0, tobacco: 0, rawFood: 0 },
   money: { gold: 0, silver: 0, copper: 0 },
   experience: 0,
@@ -116,7 +116,7 @@ const createDefaultCharacter = () => ({
   armor: emptyItem('armor'),
   helmet: emptyItem('helmet'),
   shield: emptyItem('shield'),
-  inventory: Array.from({ length: 10 }, () => emptyItem())
+  inventory: []
 });
 
 /* Zlúči uloženú alebo importovanú postavu s predvolenou schémou, opraví
@@ -153,7 +153,12 @@ const normalizeCharacter = (oldChar) => {
     });
   }
   // Verzia schémy sa berie z uloženej postavy, nie z predvolenej.
-  return migrateCharacter({ ...merged, schemaVersion: oldChar.schemaVersion });
+  const migrated = migrateCharacter({ ...merged, schemaVersion: oldChar.schemaVersion });
+  // Batoh je zoznam predmetov – prázdne riadky zo starších verzií sa vynechajú.
+  return {
+    ...migrated,
+    inventory: (migrated.inventory || []).filter(item => !isEmptyItem(item))
+  };
 };
 
 const THEME_META_COLORS = { light: '#fdfaf3', dark: '#1a2030' };
@@ -658,6 +663,25 @@ const App = () => {
     } else {
       showToast(`${item.name} nasazeno.${paidText}`);
     }
+    return true;
+  };
+
+  /* Výber výbavy (slot alebo batoh): predmet z katalógu kúpený alebo zdarma.
+     target = slot, kam sa nasadí (pôvodný kus ide do batohu); bez target do batohu. */
+  const acquireCatalogItem = (catalogItem, { pay = false, target = null } = {}) => {
+    const cost = pay ? priceToCopper(catalogItem?.price) : 0;
+    const payment = payFromPurse(char.money, cost);
+    if (!payment.ok) {
+      showToast(`Nedostatek peněz – chybí ${formatCoins(payment.missing)}.`, 'error');
+      return false;
+    }
+    const item = itemFromCatalog(catalogItem);
+    setChar(prev => {
+      const paid = cost > 0 ? { ...prev, money: payment.money } : prev;
+      return target ? equipItem(paid, item, target).char : putInInventory(paid, item).char;
+    });
+    const paidText = cost > 0 ? ` Zaplaceno ${formatCoins(cost)}.` : '';
+    showToast(`${item.name} ${target ? 'nasazeno' : 'v batohu'}.${paidText}`);
     return true;
   };
 
@@ -1400,6 +1424,7 @@ const App = () => {
             updateDeep={updateDeep}
             addItemToInventory={addItemToInventory}
             updateChar={updateChar}
+            onAcquireCatalogItem={acquireCatalogItem}
             removeInventorySlot={removeInventorySlot}
             onRoll={startRoll}
             onParry={performParry}

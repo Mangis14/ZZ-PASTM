@@ -2,8 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Flame, Plus, Search, X } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import useDialog from '../../hooks/useDialog';
+import { searchItems } from '../../utils/search';
+import Highlight, { DidYouMean } from '../common/Highlight';
 
-const normalize = (value) => String(value || '').toLocaleLowerCase('cs-CZ').trim();
 const toggleValue = (values, value) => values.includes(value) ? values.filter(item => item !== value) : [...values, value];
 
 const SpellPicker = ({ char, onAdd, onClose }) => {
@@ -25,12 +26,11 @@ const SpellPicker = ({ char, onAdd, onClose }) => {
     const knownIds = useMemo(() => new Set(knownSpells.map(spell => spell.id)), [knownSpells]);
 
     const filteredSpells = useMemo(() => {
-        const query = normalize(searchTerm);
-        return schools
+        const filtered = schools
             .flatMap(school => catalogSpells[school].map(spell => ({ ...spell, _school: school })))
             .filter(spell => selectedSchools.length === 0 || selectedSchools.includes(spell._school))
-            .filter(spell => selectedRanks.length === 0 || selectedRanks.includes(Number(spell.rank)))
-            .filter(spell => !query || [spell.name, spell.description, spell.ingredient, spell._school].some(value => normalize(value).includes(query)));
+            .filter(spell => selectedRanks.length === 0 || selectedRanks.includes(Number(spell.rank)));
+        return searchItems(filtered, searchTerm, spell => [{ text: spell.name, weight: 1 }, { text: spell._school, weight: 0.6 }, { text: spell.ingredient, weight: 0.4 }, { text: spell.description, weight: 0.3 }]);
     }, [catalogSpells, schools, searchTerm, selectedRanks, selectedSchools]);
 
     const handleAdd = (spell) => {
@@ -144,7 +144,7 @@ const SpellPicker = ({ char, onAdd, onClose }) => {
                                 >
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2 font-bold text-fl-surface">
-                                            <span className="truncate">{spell.name}</span>
+                                            <span className="truncate"><Highlight text={spell.name} query={searchTerm} /></span>
                                             {known && <Check size={14} className="shrink-0 text-green-700" />}
                                         </div>
                                         <div className="text-[10px] uppercase text-fl-primary">
@@ -179,7 +179,17 @@ const SpellPicker = ({ char, onAdd, onClose }) => {
                     })}
 
                     {filteredSpells.length === 0 && (
-                        <div className="py-8 text-center italic text-fl-text-muted">Žádná kouzla nenalezena.</div>
+                        <div className="py-8 text-center italic text-fl-text-muted">
+                            Žádná kouzla nenalezena.
+                            {searchTerm.trim() && (
+                                <DidYouMean
+                                    className="mt-2 not-italic"
+                                    names={schools.flatMap(school => catalogSpells[school].map(spell => spell.name))}
+                                    query={searchTerm}
+                                    onPick={setSearchTerm}
+                                />
+                            )}
+                        </div>
                     )}
                 </div>
             </div>

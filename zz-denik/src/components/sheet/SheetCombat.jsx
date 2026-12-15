@@ -6,6 +6,7 @@ import UnequipModal from '../common/UnequipModal';
 import WeightSelect from '../common/WeightSelect';
 import GearStat from '../common/GearStat';
 import ItemEditorModal from '../common/ItemEditorModal';
+import GearPicker from '../common/GearPicker';
 import ArmorHitModal from './ArmorHitModal';
 import { getTalentRank } from '../../utils/talents';
 import { clearSlot, emptyItem, getSlotItem, parseModifiers, setSlotItem, unequipToInventory } from '../../utils/gear';
@@ -21,10 +22,11 @@ const FIELD_WEIGHT = 'h-11 border border-fl-border bg-fl-card px-3';
 
 const COMPACT_INPUT = 'min-h-10 w-full min-w-0 rounded-lg border border-fl-border bg-fl-card px-2 text-center text-sm font-bold text-fl-surface focus:border-fl-primary focus:outline-none';
 
-const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDamage, innerRef, handleAddWeaponSlot, onResetFight, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onActivateBladeOption, onCombatAttack, onRoll }) => {
+const SheetCombat = ({ char, updateDeep, updateChar, onAcquireCatalogItem, onParry, onApplyStrengthDamage, innerRef, handleAddWeaponSlot, onResetFight, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onActivateBladeOption, onCombatAttack, onRoll }) => {
     const [unequipRequest, setUnequipRequest] = useState(null);
     const [editTarget, setEditTarget] = useState(null);
     const [showHit, setShowHit] = useState(false);
+    const [pickerTarget, setPickerTarget] = useState(null);
     const [initiativeOptions, setInitiativeOptions] = useState([]);
     const [initiative, setInitiative] = useState(null);
     const [selectedWeaponIndex, setSelectedWeaponIndex] = useState(0);
@@ -384,6 +386,17 @@ const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDam
                                 <Shield size={13} className={hasItem ? 'text-fl-primary' : 'text-fl-text-muted'} aria-hidden="true" />
                                 <span className="text-[11px] font-bold uppercase tracking-wide text-fl-primary">{label}</span>
                             </div>
+                            {!hasItem ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setPickerTarget({ slot: key })}
+                                    className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-fl-border px-3 text-sm text-fl-text-muted transition-colors hover:border-fl-primary hover:text-fl-primary"
+                                >
+                                    <span>{emptyLabel}</span>
+                                    <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-fl-primary"><Plus size={14} aria-hidden="true" /> Vybrat</span>
+                                </button>
+                            ) : (
+                            <>
                             <div className="mb-2 flex items-center gap-1">
                                 <input
                                     type="text"
@@ -431,6 +444,8 @@ const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDam
                                     <WeightSelect value={slot.weight} onChange={(value) => updateDeep(key, null, 'weight', value)} className={FIELD_WEIGHT} />
                                 </label>
                             </div>
+                            </>
+                            )}
                             {hasItem && (slot.properties || slot.notes) && (
                                 <p className="mt-2 text-xs text-fl-text-muted">
                                     {modifiers.map(modifier => (
@@ -456,6 +471,16 @@ const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDam
                         <div key={weapon.id || index} className={`rounded-xl border p-3 transition-colors ${hasItem ? 'border-fl-border bg-fl-paper-bright' : 'border-dashed border-fl-border/70 bg-transparent'}`}>
                             <div className="flex items-center gap-1">
                                 <span className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fl-primary/15 text-xs font-bold text-fl-primary">{index + 1}</span>
+                                {!hasItem ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPickerTarget({ slot: 'weapons', index })}
+                                        className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-3 text-sm text-fl-text-muted transition-colors hover:text-fl-primary"
+                                    >
+                                        <span>Prázdný slot zbraně</span>
+                                        <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-fl-primary"><Plus size={14} aria-hidden="true" /> Vybrat</span>
+                                    </button>
+                                ) : (
                                 <input
                                     type="text"
                                     placeholder="Prázdný slot zbraně"
@@ -464,6 +489,7 @@ const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDam
                                     value={weapon.name}
                                     onChange={(event) => updateDeep('weapons', index, 'name', event.target.value)}
                                 />
+                                )}
                                 {hasItem && (
                                     <>
                                         <button
@@ -561,6 +587,16 @@ const SheetCombat = ({ char, updateDeep, updateChar, onParry, onApplyStrengthDam
                         updateChar(prev => setSlotItem(prev, editTarget, { ...next, kind: getSlotItem(prev, editTarget)?.kind || next.kind }));
                         setEditTarget(null);
                     }}
+                />
+            )}
+
+            {pickerTarget && (
+                <GearPicker
+                    char={char}
+                    target={pickerTarget}
+                    updateChar={updateChar}
+                    onAcquire={onAcquireCatalogItem}
+                    onClose={() => setPickerTarget(null)}
                 />
             )}
 

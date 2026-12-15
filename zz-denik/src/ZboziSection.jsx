@@ -8,6 +8,8 @@ import { registerBackHandler, hapticTick } from './native/platform';
 import { calculateBargain, copperToMoney } from './utils/commerce';
 import { itemFromCatalog } from './utils/gear';
 import { formatCoins, moneyToCopper } from './utils/money';
+import { scoreFields } from './utils/search';
+import Highlight, { DidYouMean } from './components/common/Highlight';
 import { parseWeight } from './utils/items';
 import { getTalentRank, isHalfElf } from './utils/talents';
 import { effectiveWillpower } from './utils/kin';
@@ -98,6 +100,14 @@ const PSYCHIC_POWER_HINTS = {
     2: '1 VŮLE = až 2 stříbrné, 2 VŮLE = 3 stříbrné…',
     3: '1 VŮLE = až 2 zlaté, 2 VŮLE = 3 zlaté…'
 };
+
+const scoreGoods = (query, item) => scoreFields(query, [
+    { text: item.Předmět, weight: 1 },
+    { text: item.Vlastnosti, weight: 0.5 },
+    { text: item.Účinek, weight: 0.4 },
+    { text: item.Poznámky, weight: 0.3 },
+    { text: item.Category, weight: 0.3 }
+]);
 
 const getCopperValue = (price) => {
     if (!price) return 0;
@@ -725,16 +735,15 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
 
     const filteredData = useMemo(() => {
         let data = [...currentData];
+        const searchScores = new Map();
 
         data = data.filter(item => {
             if (item.Předmět === 'Předmět') return false;
 
-            const searchLower = search.toLowerCase();
-            const matchesSearch =
-                (item.Předmět && item.Předmět.toLowerCase().includes(searchLower)) ||
-                (item.Účinek && item.Účinek.toLowerCase().includes(searchLower)) ||
-                (item.Vlastnosti && item.Vlastnosti.toLowerCase().includes(searchLower)) ||
-                (item.Poznámky && item.Poznámky.toLowerCase().includes(searchLower));
+            // Hľadanie bez diakritiky a s toleranciou preklepov; názov má prednosť pred popisom.
+            const score = search.trim() ? scoreGoods(search, item) : 1;
+            searchScores.set(item, score);
+            const matchesSearch = score > 0;
 
             const matchesTalent = talentFilter.length === 0 || talentFilter.some(value => item.Talent && item.Talent.includes(value));
             const matchesWeight = weightFilter.length === 0 || weightFilter.includes(item.Váha);
@@ -752,7 +761,12 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                    matchesZbroj && matchesDamage && matchesHands && matchesTime && matchesManyThings;
         });
 
+        // Pri hľadaní najprv silné zhody (hlavne v názve), v rámci nich podľa ceny.
+        const bestScore = Math.max(0, ...searchScores.values());
+        const tier = (item) => (search.trim() && searchScores.get(item) < bestScore * 0.9 ? 1 : 0);
         data.sort((a, b) => {
+            const tierDiff = tier(a) - tier(b);
+            if (tierDiff !== 0) return tierDiff;
             const valA = getCopperValue(a.price);
             const valB = getCopperValue(b.price);
             return sortOrder === 'asc' ? valA - valB : valB - valA;
@@ -760,6 +774,12 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
 
         return data;
     }, [search, currentData, talentFilter, sortOrder, materialFilter, weightFilter, rarityFilter, zbrojFilter, damageFilter, handsFilter, timeFilter, manyThingsRank, manyThingsWp, psychicPower]);
+
+    // Keď v zvolených kategóriách nič nie je, koľko by sa našlo vo všetkých.
+    const otherCategoryMatches = useMemo(() => {
+        if (!search.trim() || filteredData.length > 0 || selectedCategories.includes(ALL_CATEGORY)) return 0;
+        return (dataMap[ALL_CATEGORY] || []).filter(item => item.Předmět && scoreGoods(search, item) > 0).length;
+    }, [search, filteredData.length, selectedCategories, dataMap]);
 
     const filterGroups = [
         { key: 'talent', label: 'Talent', icon: Star, selectedValues: talentFilter, setter: setTalentFilter, options: talents },
@@ -1037,7 +1057,7 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                             >
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-baseline gap-2">
-                                        <h3 className="font-bold text-fl-surface text-base truncate">{item.Předmět}</h3>
+                                        <h3 className="font-bold text-fl-surface text-base truncate"><Highlight text={item.Předmět} query={search} /></h3>
                                         <span className="text-[10px] uppercase text-fl-primary/90 font-bold shrink-0">{item.Category}</span>
                                         {item.homebrew && (
                                             <span className="rounded border border-fl-primary/40 px-1 text-[10px] font-bold uppercase text-fl-primary/90 shrink-0" title="Domácí pravidla (v tabulce označeno *)">Homebrew</span>
@@ -1160,6 +1180,23 @@ const ZboziSection = ({ addItemToInventory, equipItem, onBuyToInventory, char, o
                         <ShoppingBag size={48} className="mx-auto mb-4 opacity-20" aria-hidden="true" />
                         <p className="font-bold text-fl-surface">Žádné předměty nenalezeny</p>
                         <p className="mt-1 text-sm">Zkuste upravit hledaný výraz nebo filtry.</p>
+                        {search.trim() && (
+                            <DidYouMean
+                                className="mt-3"
+                                names={(dataMap[ALL_CATEGORY] || []).map(item => item.Předmět).filter(Boolean)}
+                                query={search}
+                                onPick={setSearch}
+                            />
+                        )}
+                        {search.trim() && otherCategoryMatches > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedCategories([ALL_CATEGORY])}
+                                className="mt-3 block w-full text-sm font-bold text-fl-primary underline underline-offset-2"
+                            >
+                                Ve všech kategoriích: {otherCategoryMatches} {otherCategoryMatches === 1 ? 'výsledek' : otherCategoryMatches < 5 ? 'výsledky' : 'výsledků'}
+                            </button>
+                        )}
                         {(search || activeFilterCount > 0) && (
                             <button
                                 type="button"

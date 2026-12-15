@@ -69,7 +69,7 @@ const loadSheetLayout = (characterId) => {
     }
 };
 
-const CharacterSheet = ({ char, updateField, updateDeep, updateChar, addItemToInventory, removeInventorySlot, onRoll, onParry, onApplyStrengthDamage, skillModifiers, refs, scrollToSection, setCurrentView, onModalStateChange, onApplyTalentAction, onResetFight, onAdvanceQuarterDay, onTalentRankChanged, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onOpenCriticalTable, onActivateBladeOption, onCombatAttack, totalWeight, encumbranceLimit, isOverencumbered }) => {
+const CharacterSheet = ({ char, updateField, updateDeep, updateChar, onAcquireCatalogItem, addItemToInventory, removeInventorySlot, onRoll, onParry, onApplyStrengthDamage, skillModifiers, refs, scrollToSection, setCurrentView, onModalStateChange, onApplyTalentAction, onResetFight, onAdvanceQuarterDay, onTalentRankChanged, onEndBerserking, onReceiveFearAttack, onCoupDeGrace, onOpenCriticalTable, onActivateBladeOption, onCombatAttack, totalWeight, encumbranceLimit, isOverencumbered }) => {
     const { talents: catalogTalents } = useCatalog();
     const [layout, setLayout] = useState(() => loadSheetLayout(char.id));
     const [customizing, setCustomizing] = useState(false);
@@ -271,21 +271,16 @@ const CharacterSheet = ({ char, updateField, updateDeep, updateChar, addItemToIn
     };
 
     // --- INVENTORY HANDLER ---
-    const handleAddInventorySlot = () => {
-        const newInv = [...char.inventory, emptyItem()];
-        updateField('inventory', newInv);
-    };
-
     const handleClearInventory = async () => {
         const confirmed = await confirmAction({
             title: 'Vyčistit celý inventář?',
-            message: 'Všechny předměty z inventáře budou odstraněny. Prázdné sloty zůstanou zachované.',
+            message: 'Všechny předměty z batohu budou odstraněny.',
             confirmLabel: 'Vyčistit vše',
             cancelLabel: 'Ponechat',
             danger: true
         });
         if (!confirmed) return;
-        updateField('inventory', char.inventory.map(() => emptyItem()));
+        updateField('inventory', []);
     };
 
     const handleAddWeaponSlot = () => {
@@ -407,6 +402,7 @@ const CharacterSheet = ({ char, updateField, updateDeep, updateChar, addItemToIn
                     char={char}
                     updateDeep={updateDeep}
                     updateChar={updateChar}
+                    onAcquireCatalogItem={onAcquireCatalogItem}
                     onParry={onParry}
                     onApplyStrengthDamage={onApplyStrengthDamage}
                     handleAddWeaponSlot={handleAddWeaponSlot}
@@ -421,8 +417,8 @@ const CharacterSheet = ({ char, updateField, updateDeep, updateChar, addItemToIn
                 />
             </SheetTile>
 
-            <SheetTile {...tileProps('inventory')} title="Inventář" icon={Backpack} summary={`Zátěž ${totalWeight}/${encumbranceLimit} · ${filledInventory} předmětů · ${char.inventory.length} slotů`} innerRef={refs.inventory} tone={inventoryTone}>
-                <SheetInventory char={char} updateDeep={updateDeep} updateChar={updateChar} handleAddInventorySlot={handleAddInventorySlot} handleRemoveInventorySlot={removeInventorySlot} handleClearInventory={handleClearInventory} totalWeight={totalWeight} encumbranceLimit={encumbranceLimit} addItemToInventory={addItemToInventory} />
+            <SheetTile {...tileProps('inventory')} title="Inventář" icon={Backpack} summary={`Zátěž ${totalWeight}/${encumbranceLimit} · ${filledInventory} předmětů`} innerRef={refs.inventory} tone={inventoryTone}>
+                <SheetInventory char={char} updateDeep={updateDeep} updateChar={updateChar} onAcquireCatalogItem={onAcquireCatalogItem} handleRemoveInventorySlot={removeInventorySlot} handleClearInventory={handleClearInventory} totalWeight={totalWeight} encumbranceLimit={encumbranceLimit} addItemToInventory={addItemToInventory} />
             </SheetTile>
 
             <SheetTile {...tileProps('mounts')} title="Zvířata a sluhové" icon={Shield} summary={mountCount === 0 ? 'Žádná zvířata ani sluhové' : `${mountCount} záznamů`}>

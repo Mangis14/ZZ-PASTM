@@ -4,6 +4,8 @@ import { useCatalog } from '../../context/CatalogContext';
 import useDialog from '../../hooks/useDialog';
 import { KIN_TALENTS } from '../../data/kin_talents';
 import { confirmKinTalent } from '../../utils/kin';
+import { searchItems } from '../../utils/search';
+import Highlight, { DidYouMean } from '../common/Highlight';
 
 const TalentPicker = ({ char, onAdd, onClose }) => {
     const panelRef = useDialog(onClose);
@@ -16,12 +18,16 @@ const TalentPicker = ({ char, onAdd, onClose }) => {
         const data = activeTab === 'kin'
             ? KIN_TALENTS
             : activeTab === 'profession' ? catalogTalents.profession : catalogTalents.general;
-        if (!searchTerm) return data;
-        return data.filter(t =>
-            t.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (t.profession && t.profession.toLowerCase().includes(searchTerm.toLowerCase())) ||
-            (t.kin && t.kin.toLowerCase().includes(searchTerm.toLowerCase()))
-        );
+        // Pri hľadaní prehľadá všetky karty (povolanie, obecné, rodové), ako sekcia Talenty.
+        const pool = searchTerm.trim()
+            ? [...(catalogTalents.profession || []), ...(catalogTalents.general || []), ...KIN_TALENTS]
+            : (data || []);
+        return searchItems(pool, searchTerm, t => [
+            { text: t.name, weight: 1 },
+            { text: t.profession, weight: 0.6 },
+            { text: t.kin, weight: 0.6 },
+            { text: (t.ranks || []).map(r => r.description).join(' '), weight: 0.3 }
+        ]);
     }, [activeTab, catalogTalents, searchTerm]);
 
     const handleAdd = async (talent, rankIndex) => {
@@ -124,7 +130,7 @@ const TalentPicker = ({ char, onAdd, onClose }) => {
                                 onClick={() => setExpandedTalent(expandedTalent === talent.id ? null : talent.id)}
                             >
                                 <div>
-                                    <div className="font-bold text-fl-surface">{talent.name}</div>
+                                    <div className="font-bold text-fl-surface"><Highlight text={talent.name} query={searchTerm} /></div>
                                     {(talent.profession || talent.kin) && <div className="text-[10px] uppercase text-fl-primary">{talent.profession || `Rodový – ${talent.kin}`}</div>}
                                 </div>
                                 {expandedTalent === talent.id ? <ChevronUp size={20} className="text-fl-text-muted" /> : <ChevronDown size={20} className="text-fl-text-muted" />}
@@ -175,6 +181,14 @@ const TalentPicker = ({ char, onAdd, onClose }) => {
                     {filteredTalents.length === 0 && (
                         <div className="text-center py-8 text-fl-text-muted italic">
                             Žádné talenty nenalezeny.
+                            {searchTerm.trim() && (
+                                <DidYouMean
+                                    className="mt-2 not-italic"
+                                    names={(data => data.map(t => t.name))([...(catalogTalents.profession || []), ...(catalogTalents.general || []), ...KIN_TALENTS])}
+                                    query={searchTerm}
+                                    onPick={setSearchTerm}
+                                />
+                            )}
                         </div>
                     )}
                 </div>

@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Flame, Plus, Search, X } from 'lucide-react';
 import { useCatalog } from './context/CatalogContext';
+import { searchItems } from './utils/search';
+import Highlight, { DidYouMean } from './components/common/Highlight';
 
-const normalize = (value) => String(value || '').toLocaleLowerCase('cs-CZ').trim();
 
 const toggleValue = (values, value) => (
     values.includes(value) ? values.filter(item => item !== value) : [...values, value]
 );
 
-const SpellCard = ({ spell, isExpanded, onToggle, knownSpell, onLearnSpell }) => (
+const SpellCard = ({ spell, isExpanded, onToggle, knownSpell, onLearnSpell, query = '' }) => (
     <div className="mb-3 overflow-hidden rounded border border-fl-paper bg-fl-paper-bright shadow-sm">
         <button
             type="button"
@@ -20,7 +21,7 @@ const SpellCard = ({ spell, isExpanded, onToggle, knownSpell, onLearnSpell }) =>
                     <Flame size={16} />
                 </div>
                 <div className="min-w-0">
-                    <h3 className="truncate font-serif text-lg font-bold leading-none text-fl-surface">{spell.name}</h3>
+                    <h3 className="truncate font-serif text-lg font-bold leading-none text-fl-surface"><Highlight text={spell.name} query={query} /></h3>
                     <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-fl-primary">
                         <span className="text-fl-text-muted">{spell._school} · </span>
                         Stupeň {spell.rank} · {spell.range}
@@ -91,13 +92,13 @@ const SpellsSection = ({ char, onLearnSpell }) => {
     const knownIds = useMemo(() => new Set(knownSpells.map(spell => spell.id)), [knownSpells]);
 
     const filteredSpells = useMemo(() => {
-        const query = normalize(search);
-        return schools
+        const filtered = schools
             .flatMap(school => catalogSpells[school].map(spell => ({ ...spell, _school: school })))
             .filter(spell => selectedSchools.length === 0 || selectedSchools.includes(spell._school))
             .filter(spell => selectedRanks.length === 0 || selectedRanks.includes(Number(spell.rank)))
-            .filter(spell => knownFilter === 'all' || (knownFilter === 'known' ? knownIds.has(spell.id) : !knownIds.has(spell.id)))
-            .filter(spell => !query || [spell.name, spell.description, spell.ingredient, spell._school].some(value => normalize(value).includes(query)));
+            .filter(spell => knownFilter === 'all' || (knownFilter === 'known' ? knownIds.has(spell.id) : !knownIds.has(spell.id)));
+        // Hľadanie bez diakritiky a s preklepmi, zoradené podľa zhody.
+        return searchItems(filtered, search, spell => [{ text: spell.name, weight: 1 }, { text: spell._school, weight: 0.6 }, { text: spell.ingredient, weight: 0.4 }, { text: spell.description, weight: 0.3 }]);
     }, [catalogSpells, knownFilter, knownIds, schools, search, selectedRanks, selectedSchools]);
 
     const clearFilters = () => {
@@ -209,11 +210,20 @@ const SpellsSection = ({ char, onLearnSpell }) => {
                         onToggle={() => setExpanded(current => ({ ...current, [spell.id]: !current[spell.id] }))}
                         knownSpell={knownIds.has(spell.id)}
                         onLearnSpell={onLearnSpell}
+                        query={search}
                     />
                 ))}
                 {filteredSpells.length === 0 && (
                     <div className="rounded border-2 border-dashed border-fl-border py-12 text-center italic text-fl-text-muted">
                         Žádná kouzla neodpovídají vybraným filtrům.
+                        {search.trim() && (
+                            <DidYouMean
+                                className="mt-2 not-italic"
+                                names={schools.flatMap(school => catalogSpells[school].map(spell => spell.name))}
+                                query={search}
+                                onPick={setSearch}
+                            />
+                        )}
                     </div>
                 )}
             </div>

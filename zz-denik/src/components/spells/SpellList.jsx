@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Flame, Info, Plus, Search, X } from 'lucide-react';
 import useDialog from '../../hooks/useDialog';
 import { confirmAction } from '../common/ConfirmDialog';
+import { searchItems } from '../../utils/search';
 
-const normalize = (value) => String(value || '').toLocaleLowerCase('cs-CZ').trim();
 
 const SpellDetailPopup = ({ spell, onClose, onShowFull }) => {
     const panelRef = useDialog(onClose);
@@ -86,10 +86,13 @@ const SpellList = ({ spells, onRemove, onOpenPicker, onShowFullSpell, onDetailOp
     const [search, setSearch] = useState('');
 
     const filteredSpells = useMemo(() => {
-        const query = normalize(search);
-        return spells
-            .map((spell, index) => ({ spell, index }))
-            .filter(({ spell }) => !query || [spell.name, spell.school, spell.description, spell.ingredient].some(value => normalize(value).includes(query)));
+        const entries = spells.map((spell, index) => ({ spell, index }));
+        return searchItems(entries, search, ({ spell }) => [
+            { text: spell.name, weight: 1 },
+            { text: spell.school, weight: 0.6 },
+            { text: spell.ingredient, weight: 0.4 },
+            { text: spell.description, weight: 0.3 }
+        ]);
     }, [search, spells]);
 
     useEffect(() => {

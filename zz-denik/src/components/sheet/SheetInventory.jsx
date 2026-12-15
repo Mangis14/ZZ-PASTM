@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUpRight, Backpack, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Card from '../common/Card';
 import EquipSwapModal from '../common/EquipSwapModal';
-import ItemAutocomplete from '../common/ItemAutocomplete';
+import GearPicker from '../common/GearPicker';
 import ItemEditorModal from '../common/ItemEditorModal';
 import SectionHeader from '../common/SectionHeader';
 import WeightSelect from '../common/WeightSelect';
@@ -102,10 +102,11 @@ const QuantityPicker = ({ item, onChange }) => {
     );
 };
 
-const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInventorySlot, handleRemoveInventorySlot, handleClearInventory, totalWeight = 0, encumbranceLimit = 0 }) => {
+const SheetInventory = ({ char, updateDeep, updateChar, onAcquireCatalogItem, innerRef, handleRemoveInventorySlot, handleClearInventory, totalWeight = 0, encumbranceLimit = 0 }) => {
     const { allItems } = useCatalog();
     const [swapRequest, setSwapRequest] = useState(null);
     const [editIndex, setEditIndex] = useState(null);
+    const [showPicker, setShowPicker] = useState(false);
 
     const findCatalogItem = (name) => (name?.trim() ? allItems.find((candidate) => candidate.Předmět === name.trim()) : null);
 
@@ -207,8 +208,14 @@ const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInven
                 </div>
             )}
             <div className="space-y-2">
+                {char.inventory.filter(item => !isEmptyItem(item)).length === 0 && (
+                    <p className="rounded-lg border border-dashed border-fl-border px-3 py-4 text-center text-sm text-fl-text-muted">
+                        Batoh je prázdný. Předměty přidáš tlačítkem níže nebo nákupem v Zboží.
+                    </p>
+                )}
                 {char.inventory.map((item, index) => {
                     const filled = !isEmptyItem(item);
+                    if (!filled) return null;
                     const canEquip = filled && Boolean(resolveEquippable(item).item);
                     const summary = filled ? statSummary(item) : '';
                     const damaged = filled && isDamaged(item);
@@ -221,24 +228,14 @@ const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInven
                                 ) : (
                                     <span className="w-9 shrink-0" aria-hidden="true" />
                                 )}
-                                <div className="min-w-0 flex-1">
-                                    <ItemAutocomplete
-                                        className="min-h-10 w-full bg-transparent px-2 text-sm font-bold text-fl-surface placeholder:font-normal placeholder:text-fl-text-muted focus:outline-none"
-                                        placeholder="Předmět..."
-                                        value={item.name}
-                                        onChange={(value) => updateDeep('inventory', index, 'name', value)}
-                                        onSelect={(selected) => {
-                                            // Výběr z katalogu: předmět dostane všechny hodnoty, počet zůstane.
-                                            const next = itemFromCatalog(selected, { id: item.id });
-                                            const qty = Math.min(itemQty(item), maxStackFor(next.weight));
-                                            updateChar(prev => {
-                                                const inventory = [...prev.inventory];
-                                                inventory[index] = { ...next, qty };
-                                                return { ...prev, inventory };
-                                            });
-                                        }}
-                                    />
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditIndex(index)}
+                                    className="min-h-10 min-w-0 flex-1 truncate px-2 text-left text-sm font-bold text-fl-surface"
+                                    title="Upravit předmět"
+                                >
+                                    {item.name}
+                                </button>
                                 {canEquip && (
                                     <button
                                         type="button"
@@ -253,9 +250,9 @@ const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInven
                                 <button
                                     type="button"
                                     onClick={() => handleRemoveInventorySlot(index)}
-                                    aria-label={`Odstranit slot ${item.name || index + 1}`}
+                                    aria-label={`Odstranit ${item.name}`}
                                     className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-fl-text-muted transition-colors hover:bg-red-900/20 hover:text-red-700 active:bg-red-900/20"
-                                    title="Odstranit slot"
+                                    title="Odstranit předmět"
                                 >
                                     <X size={15} />
                                 </button>
@@ -289,10 +286,10 @@ const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInven
             <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                     type="button"
-                    onClick={handleAddInventorySlot}
+                    onClick={() => setShowPicker(true)}
                     className="min-h-12 bg-fl-paper hover:bg-fl-border text-fl-primary font-bold uppercase text-[10px] tracking-widest rounded-lg transition-all active:scale-[0.99] flex items-center justify-center gap-2 border border-fl-primary/30"
                 >
-                    <Plus size={16} aria-hidden="true" /> Přidat slot
+                    <Plus size={16} aria-hidden="true" /> Přidat předmět
                 </button>
                 <button
                     type="button"
@@ -305,6 +302,15 @@ const SheetInventory = ({ char, updateDeep, updateChar, innerRef, handleAddInven
                     </span>
                 </button>
             </div>
+
+            {showPicker && (
+                <GearPicker
+                    char={char}
+                    updateChar={updateChar}
+                    onAcquire={onAcquireCatalogItem}
+                    onClose={() => setShowPicker(false)}
+                />
+            )}
 
             {swapRequest && (
                 <EquipSwapModal

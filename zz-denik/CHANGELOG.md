@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Gear picker: tapping an empty armor, helmet, shield or weapon slot opens a panel with fitting items from the backpack first, then the matching goods catalog (search, weight and weapon-type filters, sorting) with Koupit (pays from the purse) and Zdarma, and finally "Vlastní … od nuly" to create an item from scratch in the item editor. The backpack's "Přidat předmět" opens the same panel for all categories.
+- Search without diacritics and with typo tolerance (`src/utils/search.js`) everywhere: Goods, gear picker, item autocomplete, spells (section, learning picker, learned spells), talents (section and picker) and the character creation wizard. "mec" finds Meč, "pltova" finds Plátová, one letter matches word starts, several words must all match, results are ranked by match (whole words in the name first; in Goods then by price).
+- Small dictionary of Slovak and colloquial words (prilba → přilbice, fakľa → pochodeň, kôň → kůň, kuša → kuše…) in `SEARCH_SYNONYMS`.
+- Matching text is highlighted in result names; an empty result offers "Myslel jsi …?", in Goods also the match count in all categories, and in the gear picker "Vytvořit vlastní …" with the typed name.
+- Item autocomplete suggests from the first letter, up to 8 items with category and price, and supports arrow keys and Enter.
+- The talent picker searches all tabs (profession, general, kin) while a search is typed, like the Talents section.
 - Unified item model (`src/utils/gear.js`): weapons, armor, helmet, shield and backpack items share one shape, so moving an item between the backpack and a slot keeps its damage, maximum, properties, notes, weight and price. Saved characters and imported 1.8.x backups are converted on load; the original data is kept and can be downloaded in Data management ("Záloha před převodem výbavy").
 - Item editor (pencil button) in the backpack and on equipped gear: kind, weight, weapon/armor values with maximum, properties and notes; "Načíst hodnoty z katalogu" fills values from the goods catalog. Upgraded materials are entered as a higher maximum.
 - Combat → "Obdržet zásah": armor roll with body armor + helmet, attack type (sečný, bodný, tupý, šíp), catalog protections (Kroužková košile max 3 vs. arrows and stabs, Šupinová half vs. stabs), doubled armor and ignore-armor options. Each 6 absorbs 1 damage, each 1 damages armor and the player splits that damage between armor and helmet; the remaining damage can be taken from Strength.
@@ -16,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Pushed attack and parry rolls lower the used weapon or shield bonus by the number of 1s on gear dice.
 - Goods: "Koupit & Vybavit" pays the catalog price from the purse (or shows how much is missing), moves the replaced item to the backpack and puts a weapon into the backpack when all weapon slots are full. The cart pays the agreed price (or the catalog price when none is entered). "Do batohu" adds the item for free with all its catalog values.
 - Backpack rows use two lines on phones: the name gets the full width, weight, values and price move below it.
+- The backpack is a plain list of items without empty rows; tapping an item name opens the item editor. Empty rows from older saves are dropped on load.
 - The bundled catalog `backend/data/catalog.json` is versioned again; `npm run dev` and `npm run build` generate it from `import_files` when it is missing.
 - Combat: armor, helmet, shield and weapon slots are phone-friendly cards with readable inputs; armor rating, shield bonus and weapon bonus are shown as current/MAX with a −/+ stepper (damage lowers the current value, the maximum stays for repairs).
 - Equipping from the inventory or goods stores the maximum value and a proper weapon range (Paže, Krátká, Střední, Dlouhá) instead of "Blízká" or the full property text.

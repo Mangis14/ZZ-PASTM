@@ -4,6 +4,8 @@ import { X, ArrowRight, ArrowLeft, Shield, Sword, Brain, Smile, Check, Info, Dic
 import { useCatalog } from '../context/CatalogContext';
 import Card from './common/Card';
 import useDialog from '../hooks/useDialog';
+import { searchItems } from '../utils/search';
+import Highlight from './common/Highlight';
 
 const KIN_LIST = ['Člověk', 'Elf', 'Trpaslík', 'Půlelf', 'Půlčík', 'Vlken', 'Ork', 'Skřet'];
 
@@ -302,11 +304,11 @@ export default function CharacterCreationWizard({ onComplete, onClose, showToast
 
   // Search items list filtered
   const filteredGearSearch = useMemo(() => {
-    if (!itemSearch) return [];
-    return allItems.filter(item =>
-      item['Předmět']?.toLowerCase().includes(itemSearch.toLowerCase()) ||
-      item.Category?.toLowerCase().includes(itemSearch.toLowerCase())
-    ).slice(0, 10);
+    if (!itemSearch.trim()) return [];
+    return searchItems(allItems.filter(item => item['Předmět']), itemSearch, item => [
+      { text: item['Předmět'], weight: 1 },
+      { text: item.Category, weight: 0.3 }
+    ]).slice(0, 10);
   }, [allItems, itemSearch]);
 
   // --- AKCE / HANDLERY ---
@@ -1196,7 +1198,7 @@ export default function CharacterCreationWizard({ onComplete, onClose, showToast
                           }}
                           className="px-3 py-1.5 text-xs hover:bg-fl-paper cursor-pointer text-fl-surface border-b border-fl-border/50 flex justify-between"
                         >
-                          <span className="font-bold">{item['Předmět']}</span>
+                          <span className="font-bold"><Highlight text={item['Předmět']} query={itemSearch} /></span>
                           <span className="text-[10px] text-fl-primary">{item.Category} • Váha {item['Váha']}</span>
                         </div>
                       ))}
