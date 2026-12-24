@@ -214,7 +214,9 @@ const pasteBackup = async (backup = '') => {
     return run(`document.querySelector('textarea').value`);
 };
 /* Kocky kreslí v emulátore procesor a grafika je jeho najslabší článok. Preto sa
-   všetko prejde s plochými a 3D príde na rad až nakoniec. */
+   všetko prejde s plochými a 3D príde na rad až nakoniec. Niektorému emulátoru WebView
+   kreslenie v 3D zakáže úplne, tam má appka sama prejsť na ploché. */
+const knows3d = () => run(`Boolean(document.createElement('canvas').getContext('webgl'))`);
 const setDice = async (dice3d) => {
     await run(`localStorage.setItem('fl_settings', JSON.stringify({ dice3d: ${dice3d} })); setTimeout(() => location.reload(), 100); 1`);
     await sleep(2500);
@@ -341,9 +343,11 @@ const walk = async () => {
         await sees(OLD_HERO.name, 'header');
     });
     await step(LAST, async () => {
+        const able = await knows3d();
         await setDice(true);
-        await roll(true);
+        await roll(able);
         shot('hod');
+        return able ? '' : 'tento emulátor 3D zakazuje, appka hodila plochými';
     });
 };
 /* Čo sa stalo s emulátorom na počítači, ktorý ho spúšťa. */
