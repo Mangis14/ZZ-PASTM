@@ -29,7 +29,7 @@ The app was rebuilt from the ground up: new look, new rules core, new state laye
 - **Character wizard**: age table of the homebrew rules, spells and gear steps, suggestions for names, pride and dark secret; a half-written character survives closing the app.
 - **Splitting money** between party members and paying in mixed coins.
 - **Settings**: 3D dice, sounds, vibration, quick roll, shake, keep the screen on in a fight and on a journey, automatic hunger/thirst/sleep, weight of supplies and coins, one bonus die per talent, spell limit variant.
-- **Native app**: haptics, screen kept on, app-icon shortcuts (Kostky, Boj, Výprava, Hledat) on Android, iOS and web, sharing and saving backups through the system, own icon, themed icon and splash screen; iOS project updated (iOS 15+).
+- **Native app**: haptics, screen kept on, app-icon shortcuts (Kostky, Boj, Výprava, Hledat) on Android, iOS and web, sharing and saving backups through the system, own icon, themed icon and splash screen; iOS project updated (iOS 15+). The app has its own id `com.zz.denik2`, so it installs next to 1.8.x, which was signed with another key; characters move over through a backup (README).
 - **Installable and offline web app**: service worker generated at build time, own manifest and icons.
 - Tablet, desktop and landscape layouts, keyboard shortcuts (`1`–`4`, `K`, `/`, `Ctrl+Z`), support for larger system text.
 - Developer catalog tools (Obnovit, Import, Google Sync) at the bottom of Settings with `npm run dev:api`.

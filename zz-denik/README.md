@@ -143,7 +143,13 @@ Workflow `.github/workflows/android-build.yml` (v koreni repa) zostaví APK pri 
 - **Posledný build:** GitHub → záložka **Actions** → posledný úspešný beh *Build Android APK* → sekcia **Artifacts** → `ZZ-Denik-<verzia>` (zip s APK, drží sa 30 dní).
 - **Vydanie:** po pushi tagu, napr. `git tag v2.0.0 && git push origin v2.0.0`, vznikne **Release** s priloženým `ZZ-Denik-<verzia>.apk`. Tag musí sedieť s verziou v `package.json`.
 
-APK je podpísané stabilným debug kľúčom `android/app/debug.keystore` (verejný, len na sideload), takže každá ďalšia verzia sa nainštaluje cez predchádzajúcu. Staršie APK (`FL_1.8.x.apk`) boli podpísané iným kľúčom, preto prvá inštalácia cez ne skončí chybou „Aplikácia nebola nainštalovaná“ („App not installed“). V tom prípade: v starej appke exportuj postavy (Správa dat → export), starú appku odinštaluj, nainštaluj nové APK a postavy načítaj späť (Knihy → Postavy → Načíst).
+APK je podpísané stabilným debug kľúčom `android/app/debug.keystore` (verejný, len na sideload), takže každá ďalšia verzia sa nainštaluje cez predchádzajúcu. Kľúč ani ID appky (`com.zz.denik2`) sa preto nesmú zmeniť.
+
+**Prechod zo starej appky:** `FL_1.8.x.apk` (`com.zz.denik`) boli podpísané iným kľúčom a aktualizovať sa nedajú. Verzia 2 sa preto nainštaluje vedľa nej ako samostatná appka a postavy sa prenesú zálohou:
+
+1. v starej appke: Menu → Export → Celá záloha → Kopírovat text,
+2. v novej: Načíst zálohu (alebo Knihy → Postavy) → Vložit text → Načíst,
+3. keď sú postavy na mieste, starú appku môžeš odinštalovať.
 
 ## iOS
 

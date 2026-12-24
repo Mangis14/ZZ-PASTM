@@ -77,7 +77,7 @@ const Person = ({ char, current, open, onToggle }) => {
     );
 };
 
-const Import = () => {
+const Import = ({ first }) => {
     const input = useRef(null);
     const [pasting, setPasting] = useState(false);
     const [text, setText] = useState('');
@@ -118,6 +118,7 @@ const Import = () => {
                 </div>
             ) : (
                 <>
+                    {first && <Hint className="mb-2">Máš postavy ve staré appce? Otevři v ní Menu, Export a Celou zálohu a dej Kopírovat text. Tady ho pak vlož.</Hint>}
                     <div className="flex gap-2">
                         <Button kind="ink" icon={Upload} className="flex-1" onClick={() => input.current?.click()}>Ze souboru</Button>
                         <Button kind="paper" icon={PenLine} className="flex-1" aria-expanded={pasting} onClick={() => setPasting(value => !value)}>Vložit text</Button>
@@ -163,7 +164,7 @@ const Characters = () => {
                     {old && <RowButton icon={Download} title="Data ze staré verze" text="Jak vypadala před převodem výbavy" className="mt-1" onClick={() => send({ name: 'zz_stara_data.json', text: old }, 'Data ze staré verze')} />}
                 </Section>
             )}
-            <Import />
+            <Import first={list.length === 0} />
         </div>
     );
 };

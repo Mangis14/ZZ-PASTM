@@ -8,9 +8,9 @@
         android:shortcutLongLabel="@string/shortcut_dice_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.zz.denik"
+            android:targetPackage="com.zz.denik2"
             android:targetClass="com.zz.denik.MainActivity"
-            android:data="com.zz.denik://kostky" />
+            android:data="com.zz.denik2://kostky" />
     </shortcut>
     <shortcut
         android:shortcutId="fight"
@@ -20,9 +20,9 @@
         android:shortcutLongLabel="@string/shortcut_fight_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.zz.denik"
+            android:targetPackage="com.zz.denik2"
             android:targetClass="com.zz.denik.MainActivity"
-            android:data="com.zz.denik://boj" />
+            android:data="com.zz.denik2://boj" />
     </shortcut>
     <shortcut
         android:shortcutId="journey"
@@ -32,9 +32,9 @@
         android:shortcutLongLabel="@string/shortcut_journey_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.zz.denik"
+            android:targetPackage="com.zz.denik2"
             android:targetClass="com.zz.denik.MainActivity"
-            android:data="com.zz.denik://vyprava" />
+            android:data="com.zz.denik2://vyprava" />
     </shortcut>
     <shortcut
         android:shortcutId="search"
@@ -44,8 +44,8 @@
         android:shortcutLongLabel="@string/shortcut_search_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.zz.denik"
+            android:targetPackage="com.zz.denik2"
             android:targetClass="com.zz.denik.MainActivity"
-            android:data="com.zz.denik://hledat" />
+            android:data="com.zz.denik2://hledat" />
     </shortcut>
 </shortcuts>

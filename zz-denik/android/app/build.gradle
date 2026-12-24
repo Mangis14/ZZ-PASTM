@@ -4,7 +4,9 @@ android {
     namespace "com.zz.denik"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.zz.denik"
+        // Vlastné ID, aby sa appka nainštalovala vedľa starej 1.8.x (com.zz.denik).
+        // Tá mala iný podpisový kľúč, takže aktualizovať sa nedá. ID už nemeniť.
+        applicationId "com.zz.denik2"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 15

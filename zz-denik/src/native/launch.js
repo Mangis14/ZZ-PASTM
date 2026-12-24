@@ -1,5 +1,5 @@
 /* Skratky z plochy: podržanie ikony ponúkne kocky, boj, výpravu a hľadanie.
-   Appka dostane adresu (com.zz.denik://boj), web ju má za otáznikom (?otevrit=boj). */
+   Appka dostane adresu (com.zz.denik2://boj), web ju má za otáznikom (?otevrit=boj). */
 import { App as CapacitorApp } from '@capacitor/app';
 import { getChar } from '../state/characters.js';
 import { closeLayer, getUi, navigate, openLayer } from '../state/ui.js';

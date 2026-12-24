@@ -42,7 +42,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // Skratky pri podržaní ikony (UIApplicationShortcutItems v Info.plist).
     // Pošlú sa ako adresa, takže ich prečíta src/native/launch.js.
     func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-        guard let url = URL(string: "com.zz.denik://\(shortcutItem.type)") else {
+        guard let url = URL(string: "com.zz.denik2://\(shortcutItem.type)") else {
             completionHandler(false)
             return
         }
