@@ -2,6 +2,7 @@
    Do appky sa pripája cez DevTools vo WebView (debug APK ich má zapnuté), takže
    nepotrebuje žiadnu knižnicu. Výsledok je pri behu workflow ako poznámka.
    Na porte 8787 musí bežať server družiny (`npm run dev:server`).
+   Keď neprejde appka, a nie emulátor, ostane po skúške súbor appka-nepresla.
 
    node .github/scripts/try-apk.mjs nové.apk staré.apk */
 import { execFileSync } from 'node:child_process';
@@ -35,6 +36,9 @@ const OLD_HERO = {
 };
 
 const errors = [];
+/* Capacitor vkladá rozmery líšt aj do strany, ktorá sa ešte len otvára, a potom sa na
+   to v konzole posťažuje. Po načítaní ich vloží znova; krok s reštartom to overuje. */
+const HARMLESS = /^Error injecting safe area CSS/;
 let page = null;
 let target = ID;
 let pid = '';
@@ -66,7 +70,8 @@ const connect = (address, errors) => new Promise((resolve, reject) => {
         } else if (method === 'Runtime.exceptionThrown') {
             errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
         } else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
-            errors.push(params.args.map(arg => arg.value ?? arg.description ?? '').join(' '));
+            const said = params.args.map(arg => arg.value ?? arg.description ?? '').join(' ');
+            if (!HARMLESS.test(said)) errors.push(said);
         }
     };
     socket.onerror = () => reject(new Error('Spojenie s appkou zlyhalo.'));
@@ -115,23 +120,28 @@ const touch = async ({ x, y }) => {
 };
 /* Zavrie hlásenia systému („… neodpovedá“), dotyky by skončili v nich. */
 const closeDialogs = () => adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
-/* Nájde tlačidlo, počká, kým dobehne animácia, a ťukne doň. Z viacerých berie
-   najvrchnejšie. Zaneprázdnený systém dotyk občas zahodí, vtedy ťukne znova. */
-const tap = async (label, exact = false) => {
+/* Kam mieril dotyk a čo je práve navrchu: podľa toho sa dá zistiť, kde sa stratil. */
+const onTop = async ({ x, y }) => {
+    const dump = (service, pattern) => { try { return adb('shell', 'dumpsys', service).match(pattern)?.[0] || `${service}: ?`; } catch { return `${service} neodpovedá`; } };
+    const inPage = await run(`['strana ' + innerWidth + '×' + innerHeight, 'kurzor v ' + document.activeElement?.tagName, document.hidden ? 'schovaná' : 'viditeľná'].join(', ')`);
+    const keys = bar('ime');
+    return [`dotyk ${Math.round(x)}, ${Math.round(y + (webViewTop(target) || 0))}`, keys ? `klávesnica ${keys.top}–${keys.bottom}` : 'bez klávesnice', dump('window', /mCurrentFocus=.*/), dump('input_method', /mInputShown=\w+/), dump('power', /mWakefulness=\w+/), inPage].join(' | ');
+};
+/* Počká, kým prvok dobehne animáciu, a ťukne doň. Zaneprázdnený systém dotyk občas
+   zahodí, vtedy ťukne znova. `find` je výraz, ktorý prvok nájde v stránke. */
+const press = async (what, find) => {
     const place = `(() => {
-        const name = ${JSON.stringify(label)};
-        const fits = (value) => ${exact ? 'value === name' : 'value.startsWith(name)'};
-        const node = [...document.querySelectorAll('button, [role=button]')].filter(item => item.offsetParent !== null).reverse()
-            .find(item => fits(item.textContent.trim()) || fits(item.getAttribute('aria-label') || ''));
+        const node = ${find};
         if (!node) return null;
         node.scrollIntoView({ block: 'center' });
         const box = node.getBoundingClientRect();
         const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         return node.contains(document.elementFromPoint(spot.x, spot.y)) ? { x: spot.x * devicePixelRatio, y: spot.y * devicePixelRatio } : null;
     })()`;
+    let lost = '';
     for (let turn = 1; turn <= 3; turn += 1) {
         let spot = null;
-        await waitFor(`tlačidlo „${label}“`, async () => {
+        await waitFor(what, async () => {
             const before = spot;
             spot = await run(place);
             return spot && before && Math.hypot(spot.x - before.x, spot.y - before.y) < 1;
@@ -142,10 +152,18 @@ const tap = async (label, exact = false) => {
             if (await run('window.__klik')) return;
             await sleep(250);
         }
+        lost += `\n${turn}. ${await onTop(spot).catch(error => error.message)}`;
         closeDialogs();
     }
-    throw new Error(`Dotyk na „${label}“ do appky neprišiel.`);
+    throw new Error(`Dotyk na ${what} do appky neprišiel.${lost}`);
 };
+/* Ťukne na tlačidlo s daným nápisom, z viacerých na najvrchnejšie. */
+const tap = (label, exact = false) => press(`tlačidlo „${label}“`, `(() => {
+    const name = ${JSON.stringify(label)};
+    const fits = (value) => ${exact ? 'value === name' : 'value.startsWith(name)'};
+    return [...document.querySelectorAll('button, [role=button]')].filter(item => item.offsetParent !== null).reverse()
+        .find(item => fits(item.textContent.trim()) || fits(item.getAttribute('aria-label') || ''));
+})()`);
 
 /* Fotí sa len na konci a pri chybe: práve pri fotení emulátor najčastejšie zomrel. */
 const shot = (name) => {
@@ -219,13 +237,18 @@ const pasteBackup = async (backup = '') => {
     await waitFor('vložený text', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 8);
     return run(`document.querySelector('textarea').value`);
 };
-/* Napíše text do poľa s daným popisom. */
+/* Ťukne do poľa s daným popisom a napíše doň ako hráč. Klávesnica sa pritom vysunie
+   a tlačidlá pred ňou uhnú, preto sa na ňu počká. Vráti, či ju appka zbadala. */
 const write = async (label, value) => {
     const field = `[...document.querySelectorAll('[role=dialog] label')].find(node => node.textContent.startsWith(${JSON.stringify(label)}))?.querySelector('input')`;
-    await waitFor(`pole „${label}“`, () => run(`Boolean(${field})`));
-    await run(`(() => { const input = ${field}; input.focus(); input.select(); return 1; })()`);
+    await press(`pole „${label}“`, field);
+    await waitFor(`kurzor v poli „${label}“`, () => run(`document.activeElement === ${field}`), 5);
+    await run(`${field}.select(); 1`);
     await page.send('Input.insertText', { text: value });
     await waitFor(`text v poli „${label}“`, () => run(`${field}.value === ${JSON.stringify(value)}`), 5);
+    const typing = () => run(`document.documentElement.classList.contains('keyboard-open')`);
+    for (let wait = 0; wait < 24 && !await typing(); wait += 1) await sleep(250);
+    return typing();
 };
 /* Kocky kreslí v emulátore procesor a grafika je jeho najslabší článok. Preto sa
    všetko prejde s plochými a 3D príde na rad až nakoniec. Niektorému emulátoru WebView
@@ -355,6 +378,7 @@ const walk = async () => {
         start(ACTIVITY);
         await attach();
         await sees(OLD_HERO.name, 'header');
+        await waitFor('rozmery líšt systému', () => run(`document.documentElement.style.getPropertyValue('--safe-area-inset-top') !== ''`));
     });
     await step('z pozvánky vstúpi do družiny a hrá naživo s Vypravěčom', async () => {
         adb('reverse', `tcp:${new URL(SERVER).port}`, `tcp:${new URL(SERVER).port}`);
@@ -363,7 +387,7 @@ const walk = async () => {
         start(ACTIVITY, '-a', 'android.intent.action.VIEW', '-d', `'${ID}://pozvanka?server=${encodeURIComponent(SERVER)}&kod=${narrator.code}'`);
         await attach();
         await sees(PARTY, '[role=dialog]');
-        await write('Jak se jmenuješ ty', 'Petr');
+        const typing = await write('Jak se jmenuješ ty', 'Petr');
         await tap('Přidat se', true);
         await sees('Co o mně vidí ostatní', '[role=dialog]');
         back();
@@ -379,6 +403,7 @@ const walk = async () => {
         await narrator.change(hero.doc, 'hladu postavy', ({ conditions }) => conditions?.hungry === true);
         await tap('Hladový');
         narrator.close();
+        return typing ? 'ťuká aj nad klávesnicou' : `klávesnicu appka nezbadala, ${adb('shell', 'dumpsys', 'input_method').match(/mInputShown=\w+/)?.[0] || 'systém nič nehlási'}`;
     });
     await step(LAST, async () => {
         const able = await knows3d();
@@ -454,6 +479,7 @@ try {
     let alive = false;
     try { alive = call(['shell', 'echo', 'zije'], 20000) === 'zije'; } catch { /* emulátor neodpovedá */ }
     if (alive) {
+        writeFileSync('appka-nepresla', current);
         try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
         note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces ${target}: ${pid || '–'} → ${pidof(target) || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
         note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
