@@ -14,7 +14,8 @@ const OLD_ACTIVITY = `${OLD_ID}/com.zz.denik.MainActivity`;
 const PORT = 9222;
 
 const sleep = (time) => new Promise(resolve => setTimeout(resolve, time));
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 180000, maxBuffer: 1 << 26 }).trim();
+const call = (args, timeout) => execFileSync('adb', args, { encoding: 'utf8', timeout, maxBuffer: 1 << 26 }).trim();
+const adb = (...args) => call(args, 180000);
 const note = (kind, title, text) => console.log(`::${kind} title=${title}::${String(text).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A').slice(0, 3900)}`);
 
 // Postava v tvare, v akom ju má uloženú 1.8.x.
@@ -128,7 +129,10 @@ const shot = (name) => {
     count += 1;
     writeFileSync(`${shots}/${String(count).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
 };
-const start = (activity, ...args) => adb('shell', 'am', 'start', '-W', '-n', activity, ...args);
+/* Spustí appku a vráti, ako dlho štartovala. Keď systém nestíha, na appku počká attach. */
+const start = (activity, ...args) => {
+    try { return call(['shell', 'am', 'start', '-W', '-n', activity, ...args], 60000).match(/TotalTime: (\d+)/)?.[1] || '?'; } catch { return 'vyše 60 000'; }
+};
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 
 /* Kde na displeji leží WebView: súčet posunov v strome okien. */
@@ -182,7 +186,7 @@ const walk = async () => {
         shot('stara');
     });
     await step('otvorí sa', async () => {
-        const time = start(ACTIVITY).match(/TotalTime: (\d+)/)?.[1];
+        const time = start(ACTIVITY);
         await attach();
         await sees('Vytvořit postavu');
         await sleep(2500);
@@ -286,6 +290,8 @@ try {
     adb('root');
     await sleep(3000);
     adb('wait-for-device');
+    // Hlásenia „neodpovedá“ iných appiek by zakryli tú našu.
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
     await step('nainštaluje sa vedľa 1.8.x', async () => {
         adb('install', '-r', oldApk);
         adb('install', '-r', apk);
@@ -317,9 +323,15 @@ try {
 } catch (error) {
     try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
     note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces ${target}: ${pid || '–'} → ${pidof(target) || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
-    note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
-    note('error', 'Udalosti', log(LIFE, 'events'));
-    if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
+    let alive = false;
+    try { alive = call(['shell', 'echo', 'zije'], 20000) === 'zije'; } catch { /* emulátor neodpovedá */ }
+    if (alive) {
+        note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
+        note('error', 'Udalosti', log(LIFE, 'events'));
+        if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
+    } else {
+        note('error', 'Emulátor', 'Prestal odpovedať celý emulátor, nie appka. Pomôže spustiť skúšku znova.');
+    }
     process.exitCode = 1;
 } finally {
     page?.close();
