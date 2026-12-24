@@ -1,5 +1,8 @@
-/* Kopírovanie textu. Staršie WebView v Androide nové rozhranie schránky odmietne,
-   výber v skrytom poli funguje aj tam. Keď zlyhá oboje, volajúci dostane chybu. */
+/* Kopírovanie textu. Nové rozhranie schránky staršie WebView v Androide odmietne a
+   niektoré systémy naň ani neodpovedia; výber v skrytom poli funguje aj tam. Keď
+   zlyhá oboje, volajúci dostane chybu. */
+const PATIENCE = 1500;
+
 const copyBySelection = (text) => {
     const before = document.activeElement;
     const field = document.createElement('textarea');
@@ -19,7 +22,10 @@ const copyBySelection = (text) => {
 
 export const copyText = async (text) => {
     try {
-        await navigator.clipboard.writeText(text);
+        await Promise.race([
+            navigator.clipboard.writeText(text),
+            new Promise((_, reject) => { setTimeout(() => reject(new Error('Schránka neodpovedá.')), PATIENCE); })
+        ]);
     } catch {
         if (!copyBySelection(text)) throw new Error('Schránka kopírovanie odmietla.');
     }
