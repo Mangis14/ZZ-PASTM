@@ -162,14 +162,20 @@ const play = async (seed) => {
         await device.run(({ characters, actions, party }) => { Object.keys(characters.getSaved()).filter(id => !party.getParty().chars.includes(id)).forEach(id => actions.bringChar(id)); });
         await online(device);
     }
-    await pause(500);
-    for (const device of Object.values(devices)) await online(device);
-    const { writes } = table.server.db;
-    await pause(600);
+    // Posledná zmena sa uloží po 400 ms a odíde o ďalších 120 ms, preto jeden oneskorený
+    // zápis nič neznamená. Keď ich server dostáva stále, zariadenia sa o niečo preťahujú;
+    // jedno kolo je dlhšie než zmena tam aj späť.
+    let quiet = false;
+    for (let round = 0; round < 5 && !quiet; round += 1) {
+        const { writes } = table.server.db;
+        await pause(1100);
+        for (const device of Object.values(devices)) await online(device);
+        quiet = table.server.db.writes === writes;
+    }
 
     const wrong = [];
     const check = (what, fine) => { if (!fine) wrong.push(what); };
-    check('server v pokoji stále zapisuje', table.server.db.writes === writes);
+    check('server v pokoji stále zapisuje', quiet);
     const known = Object.fromEntries(['card', 'world', 'goals', 'stash', 'hold', ...Object.values(docs)].map(doc => [doc, table.body(doc)]));
     for (const [name, device] of Object.entries(devices)) {
         const { shared, saved } = await device.run(({ party, characters }) => ({ shared: party.getParty().shared, saved: characters.getSaved() }));
