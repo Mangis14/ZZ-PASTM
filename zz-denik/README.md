@@ -138,7 +138,7 @@ Projekt `android/` je možné následne otvoriť priamo v Android Studio a aplik
 
 ### Hotové APK z GitHub Actions
 
-Workflow `.github/workflows/android-build.yml` (v koreni repa) zostaví APK pri každom pushi do `main`, ktorý mení `zz-denik/`, pri pushi tagu `v*` aj ručne (Actions → Build Android APK → Run workflow).
+Workflow `.github/workflows/android-build.yml` (v koreni repa) zostaví APK pri každom pushi, ktorý mení `zz-denik/` (v ktorejkoľvek vetve), pri pushi tagu `v*` aj ručne (Actions → Build Android APK → Run workflow). Hotové APK si potom sám vyskúša v emulátore s Androidom 14 a 16: nainštaluje ho vedľa starej 1.8.6, prenesie postavu zo zálohy, prejde strany, hodí kockami, skúsi tlačidlo Späť, skratku z ikony, otočenie a reštart (`.github/scripts/try-apk.mjs`). Obrazovky z toho sú tiež v Artifacts.
 
 - **Posledný build:** GitHub → záložka **Actions** → posledný úspešný beh *Build Android APK* → sekcia **Artifacts** → `ZZ-Denik-<verzia>` (zip s APK, drží sa 30 dní).
 - **Vydanie:** po pushi tagu, napr. `git tag v2.0.0 && git push origin v2.0.0`, vznikne **Release** s priloženým `ZZ-Denik-<verzia>.apk`. Tag musí sedieť s verziou v `package.json`.

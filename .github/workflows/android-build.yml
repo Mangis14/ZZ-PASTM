@@ -2,14 +2,15 @@ name: Build Android APK
 
 on:
   push:
+    # Každá vetva dostane APK na vyskúšanie, vydanie vznikne až z tagu.
     branches:
-      - main
+      - '**'
     tags:
       - 'v*'
     # Pre tagy sa paths nevyhodnocujú, tag build beží vždy.
     paths:
       - 'zz-denik/**'
-      - '.github/workflows/android-build.yml'
+      - '.github/**'
   workflow_dispatch:
 
 # Minimálne oprávnenia; zápis (GitHub Release) má len job `release`.
@@ -70,7 +71,14 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: zz-denik/android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          if ! ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log; then
+            # Dôvod ukáže priamo pri behu, netreba hľadať v celom výpise.
+            WHY=$(grep -m 1 -A 15 'went wrong' gradle.log | head -c 3000 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle::$WHY"
+            exit 1
+          fi
 
       - name: Read version and rename APK
         id: version
@@ -83,6 +91,21 @@ jobs:
           mv android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/debug/ZZ-Denik-$VERSION.apk"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Ďalšia verzia sa nainštaluje cez túto, len ak ostane ID aj podpisový kľúč.
+      - name: Check id and signature
+        env:
+          APK: android/app/build/outputs/apk/debug/ZZ-Denik-${{ steps.version.outputs.version }}.apk
+          ID: com.zz.denik2
+          SIGNER: 5aea6f1d143fd77a84cd6110a5b34a45fa60b206475ce558d3f718da4ca3d888
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$TOOLS/aapt2" dump badging "$APK" > badging.txt
+          "$TOOLS/apksigner" verify --print-certs "$APK" > signer.txt
+          grep -E '^(package|sdkVersion|targetSdkVersion|application-label:|uses-permission)' badging.txt
+          grep -q "^package: name='$ID' " badging.txt || { echo "::error::APK nemá ID $ID."; exit 1; }
+          grep -q "$SIGNER" signer.txt || { echo "::error::APK je podpísané iným kľúčom, cez staršie sa nenainštaluje."; exit 1; }
+          echo "::notice title=APK::$(head -n 1 badging.txt), $(($(stat -c %s "$APK") / 1024)) kB, podpis sedí"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -91,10 +114,60 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Nainštaluje APK do emulátora vedľa starej 1.8.6 a prejde appku ako hráč.
+  emulator:
+    name: Try on Android (API ${{ matrix.api-level }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [34, 36]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ZZ-Denik-${{ needs.build.outputs.version }}
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Walk through the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Obrazovky-API-${{ matrix.api-level }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
+
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, emulator]
     runs-on: ubuntu-latest
     permissions:
       contents: write
