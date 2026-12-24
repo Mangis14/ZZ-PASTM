@@ -172,7 +172,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_6
           cores: 4
@@ -180,11 +180,8 @@ jobs:
           disable-animations: false
           script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
 
-      # Súbor necháva skript, len keď zlyhala appka. Inak zlyhal emulátor a dostane druhý pokus.
-      - name: Fail when the app failed
-        if: steps.walk.outcome == 'failure' && hashFiles('appka-zlyhala') != ''
-        run: exit 1
-
+      # Emulátor občas zamrzne sám od seba. Appka neprešla, až keď zlyhá aj druhý pokus
+      # v čerstvom systéme, tentoraz aj so službami Google.
       - name: Clear the broken emulator
         if: steps.walk.outcome == 'failure'
         run: pkill -9 -f qemu-system || true
@@ -197,7 +194,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          cores: 2
+          cores: 4
           ram-size: 4096M
           disable-animations: false
           script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk

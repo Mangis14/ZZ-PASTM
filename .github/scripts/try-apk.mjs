@@ -109,6 +109,8 @@ const touch = async ({ x, y }) => {
     adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y + (webViewTop(target) || 0))));
     await sleep(600);
 };
+/* Zavrie hlásenia systému („… neodpovedá“), dotyky by skončili v nich. */
+const closeDialogs = () => adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
 /* Nájde tlačidlo, počká, kým dobehne animácia, a ťukne doň. Z viacerých berie
    najvrchnejšie. Zaneprázdnený systém dotyk občas zahodí, vtedy ťukne znova. */
 const tap = async (label, exact = false) => {
@@ -136,6 +138,7 @@ const tap = async (label, exact = false) => {
             if (await run('window.__klik')) return;
             await sleep(250);
         }
+        closeDialogs();
     }
     throw new Error(`Dotyk na „${label}“ do appky neprišiel.`);
 };
@@ -340,6 +343,21 @@ const walk = async () => {
 const host = () => {
     try { return execFileSync('sh', ['-c', 'adb devices | tail -n +2; pgrep -a qemu | cut -c1-90; uptime; free -m | head -2; sudo dmesg | tail -6 | cut -c1-220'], { encoding: 'utf8', timeout: 20000 }).trim(); } catch (error) { return error.message; }
 };
+/* Čerstvý systém po štarte ešte dobieha a pod záťažou stráca dotyky. Počká, kým má
+   procesor aspoň sedem sekúnd zväčša voľno, najviac však minútu a pol. */
+const calm = async () => {
+    const load = () => {
+        const times = adb('shell', 'head', '-1', '/proc/stat').split(/\s+/).slice(1).map(Number);
+        return { idle: times[3] + times[4], all: times.reduce((sum, time) => sum + time, 0) };
+    };
+    let before = load();
+    for (let turn = 0, quiet = 0; turn < 36 && quiet < 3; turn += 1) {
+        await sleep(2500);
+        const now = load();
+        quiet = (now.idle - before.idle) / (now.all - before.all) > 0.6 ? quiet + 1 : 0;
+        before = now;
+    }
+};
 let device = '';
 const report = (kind, more = '') => note(kind, device.split('\n')[0], `${device.split('\n')[1]}\n${done.map(line => `✔ ${line}`).join('\n')}${more}`);
 
@@ -353,6 +371,8 @@ try {
     // Rovnaké rozloženie, ale menej ako polovica bodov na kreslenie.
     adb('shell', 'wm', 'size', '720x1600');
     adb('shell', 'wm', 'density', '280');
+    await calm();
+    closeDialogs();
     device = `Android ${adb('shell', 'getprop', 'ro.build.version.release')}\n${adb('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^:]*: \(([^)]+)\)/)?.[1] || 'WebView ?'}`;
     await step('nainštaluje sa vedľa 1.8.x', async () => {
         adb('install', '-r', oldApk);
@@ -361,16 +381,18 @@ try {
         if (installed !== `package:${OLD_ID} package:${ID}`) throw new Error(`Nainštalované: ${installed}`);
     });
     /* Čerstvo naštartovaný systém vie okno appky sám obnoviť (napr. keď nastaví
-       farby podľa tapety) a tým zavrie spojenie. Keď proces žije ďalej, nie je to
-       pád a prechádzka sa zopakuje od začiatku. */
+       farby podľa tapety) alebo ju zavrieť spolu so službami Google, od ktorých práve
+       niečo čítala. Spojenie sa tým preruší, no nie je to pád a prechádzka sa zopakuje. */
     for (let turn = 1; ; turn += 1) {
         try {
             await walk();
             break;
         } catch (error) {
             await sleep(2000);
-            if (!error.lost || turn === 3 || pidof(target) !== pid) throw error;
-            note('warning', 'Obnovené okno', `Pri kroku „${current}“ systém obnovil okno appky (proces ${pid} žije), skúšam odznova.\n${log(LIFE, 'events')}`);
+            const events = log(LIFE, 'events');
+            const alive = pidof(target) === pid || new RegExp(`am_kill.*,${pid},.*depends on provider`).test(events);
+            if (!error.lost || turn === 3 || !alive) throw error;
+            note('warning', 'Zásah systému', `Pri kroku „${current}“ systém obnovil alebo zavrel appku (proces ${pid}), skúšam odznova.\n${events}`);
             [ID, OLD_ID].forEach(id => adb('shell', 'pm', 'clear', id));
             done.length = 1;
         }
@@ -388,8 +410,6 @@ try {
         note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
         note('error', 'Udalosti', log(LIFE, 'events'));
         if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
-        // Podľa súboru workflow spozná chybu appky od chyby emulátora, ktorý dostane druhý pokus.
-        writeFileSync('appka-zlyhala', current);
         process.exitCode = 1;
     } else if (current === LAST) {
         // Appka v telefóne celý systém nezhodí, toto je grafika emulátora.
