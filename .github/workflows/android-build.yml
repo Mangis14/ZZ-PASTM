@@ -166,7 +166,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Walk through the app
+        id: walk
         if: steps.earlier.outputs.skip != 'true'
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -174,6 +176,28 @@ jobs:
           arch: x86_64
           profile: pixel_6
           cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
+
+      # Súbor necháva skript, len keď zlyhala appka. Inak zlyhal emulátor a dostane druhý pokus.
+      - name: Fail when the app failed
+        if: steps.walk.outcome == 'failure' && hashFiles('appka-zlyhala') != ''
+        run: exit 1
+
+      - name: Clear the broken emulator
+        if: steps.walk.outcome == 'failure'
+        run: pkill -9 -f qemu-system || true
+
+      - name: Walk again with a fresh emulator
+        if: steps.walk.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
           ram-size: 4096M
           disable-animations: false
           script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk

@@ -140,12 +140,10 @@ const tap = async (label, exact = false) => {
     throw new Error(`Dotyk na „${label}“ do appky neprišiel.`);
 };
 
-const shots = 'shots';
-mkdirSync(shots, { recursive: true });
-let count = 0;
+/* Fotí sa len na konci a pri chybe: práve pri fotení emulátor najčastejšie zomrel. */
 const shot = (name) => {
-    count += 1;
-    writeFileSync(`${shots}/${String(count).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+    mkdirSync('shots', { recursive: true });
+    writeFileSync(`shots/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60000 }));
 };
 /* Spustí appku a vráti, ako dlho štartovala. Keď systém nestíha, na appku počká attach. */
 const start = (activity, ...args) => {
@@ -217,7 +215,6 @@ const roll = async (dice3d) => {
     await tap('Hodit');
     await sees('Hotovo', '[role=dialog]');
     await sleep(600);
-    shot(dice3d ? 'hod-3d' : 'hod');
     if (await run(`Boolean(document.querySelector('[role=dialog] canvas'))`) !== dice3d) throw new Error(`Kocky mali byť ${dice3d ? '3D' : 'ploché'}.`);
 };
 
@@ -246,7 +243,6 @@ const walk = async () => {
         await tap('Export');
         await tap('Celá záloha');
         old = await copyBackup();
-        shot('stara');
         if (!old.backup) throw new Error('Stará appka nedala žiadnu zálohu.');
         return old.worked ? 'cez schránku' : 'jej schránka v tomto starom WebView nejde, text prenesiem bokom';
     });
@@ -255,17 +251,14 @@ const walk = async () => {
         await attach();
         await sees('Vytvořit postavu');
         await sleep(2500);
-        shot('obalka');
         await setDice(false);
         return `${time} ms`;
     });
     await step('prevezme postavu zo zálohy starej', async () => {
         await tap('Načíst zálohu');
         await pasteBackup(old.worked ? '' : old.backup);
-        shot('vlozene');
         await tap('Načíst', true);
         await sees(OLD_HERO.name, 'header');
-        shot('postavy');
         // Výbava, zásoby, mince aj talent prešli bez straty.
         const moved = () => run(`(() => {
             const hero = Object.values(JSON.parse(localStorage.getItem('fl_characters') || '{}'))[0];
@@ -287,7 +280,6 @@ const walk = async () => {
             await tap(tab, true);
             await sees(words, 'main');
             await sleep(900);
-            shot(tab.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase());
         }
     });
     await step('nič nie je pod lištami systému', async () => {
@@ -312,7 +304,6 @@ const walk = async () => {
         await tap('Boj', true);
         await tap('Začít boj');
         await sleep(2500);
-        shot('boj-karta');
         const awake = adb('shell', 'dumpsys', 'window', 'windows').split(/Window #\d+/).some(part => part.includes(ACTIVITY.split('/')[0]) && /KEEP_SCREEN_ON/.test(part));
         if (!awake) throw new Error('Okno nemá KEEP_SCREEN_ON.');
         back();
@@ -328,7 +319,6 @@ const walk = async () => {
         adb('shell', 'settings', 'put', 'system', 'user_rotation', '1');
         await waitFor('otočenie', () => run('innerWidth > innerHeight'));
         await sleep(1200);
-        shot('na-sirku');
         const over = await run('document.documentElement.scrollWidth - innerWidth');
         adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
         await waitFor('otočenie späť', () => run('innerWidth < innerHeight'));
@@ -339,12 +329,16 @@ const walk = async () => {
         start(ACTIVITY);
         await attach();
         await sees(OLD_HERO.name, 'header');
-        shot('po-restarte');
     });
     await step(LAST, async () => {
         await setDice(true);
         await roll(true);
+        shot('hod');
     });
+};
+/* Čo sa stalo s emulátorom na počítači, ktorý ho spúšťa. */
+const host = () => {
+    try { return execFileSync('sh', ['-c', 'adb devices | tail -n +2; pgrep -a qemu | cut -c1-90; uptime; free -m | head -2; sudo dmesg | tail -6 | cut -c1-220'], { encoding: 'utf8', timeout: 20000 }).trim(); } catch (error) { return error.message; }
 };
 let device = '';
 const report = (kind, more = '') => note(kind, device.split('\n')[0], `${device.split('\n')[1]}\n${done.map(line => `✔ ${line}`).join('\n')}${more}`);
@@ -394,12 +388,14 @@ try {
         note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
         note('error', 'Udalosti', log(LIFE, 'events'));
         if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
+        // Podľa súboru workflow spozná chybu appky od chyby emulátora, ktorý dostane druhý pokus.
+        writeFileSync('appka-zlyhala', current);
         process.exitCode = 1;
     } else if (current === LAST) {
         // Appka v telefóne celý systém nezhodí, toto je grafika emulátora.
-        report('warning', '\n? 3D kocky: prestal odpovedať celý emulátor, nie appka. Všetko ostatné prešlo.');
+        report('warning', `\n? 3D kocky: prestal odpovedať celý emulátor, nie appka. Všetko ostatné prešlo.\n${host()}`);
     } else {
-        note('error', 'Emulátor', `Pri kroku „${current}“ prestal odpovedať celý emulátor, nie appka. Pomôže spustiť skúšku znova.\nHotové: ${done.join(', ') || 'nič'}`);
+        note('warning', 'Emulátor', `Pri kroku „${current}“ prestal odpovedať celý emulátor, nie appka: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\n${host()}`);
         process.exitCode = 1;
     }
 } finally {
