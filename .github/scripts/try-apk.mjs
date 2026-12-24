@@ -10,13 +10,14 @@ const [apk, oldApk] = process.argv.slice(2);
 const ID = 'com.zz.denik2';
 const OLD_ID = 'com.zz.denik';
 const ACTIVITY = `${ID}/com.zz.denik.MainActivity`;
+const OLD_ACTIVITY = `${OLD_ID}/com.zz.denik.MainActivity`;
 const PORT = 9222;
 
 const sleep = (time) => new Promise(resolve => setTimeout(resolve, time));
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 180000, maxBuffer: 1 << 26 }).trim();
 const note = (kind, title, text) => console.log(`::${kind} title=${title}::${String(text).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A').slice(0, 3900)}`);
 
-// Záloha v tvare, v akom ju dáva „Kopírovat text“ v 1.8.x.
+// Postava v tvare, v akom ju má uloženú 1.8.x.
 const OLD_HERO = {
     id: 'stara', name: 'Hrom', kin: 'člověk', profession: 'Lovec', age: '27', reputation: 1,
     attributes: { strength: { current: 3, max: 4 }, agility: { current: 4, max: 4 }, wits: { current: 3, max: 3 }, empathy: { current: 2, max: 2 } },
@@ -30,10 +31,11 @@ const OLD_HERO = {
 
 const errors = [];
 let page = null;
+let target = ID;
 let pid = '';
-const pidof = () => { try { return adb('shell', 'pidof', ID); } catch { return ''; } };
+const pidof = (id = ID) => { try { return adb('shell', 'pidof', id); } catch { return ''; } };
 
-const connect = (address) => new Promise((resolve, reject) => {
+const connect = (address, errors) => new Promise((resolve, reject) => {
     const socket = new WebSocket(address);
     const waiting = new Map();
     let last = 0;
@@ -66,15 +68,17 @@ const connect = (address) => new Promise((resolve, reject) => {
     socket.onclose = () => [...waiting.keys()].forEach(id => settle(id, one => one.fail(lost())));
     socket.onopen = () => send('Runtime.enable').then(() => resolve({ send, close: () => socket.close() }), reject);
 });
-const attach = async () => {
+const attach = async (id = ID) => {
     page?.close();
+    target = id;
     for (let turn = 0; turn < 90; turn += 1) {
         try {
-            pid = pidof();
+            pid = pidof(id);
             adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
             const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
             const found = pages.find(({ type, url }) => type === 'page' && /^https?:\/\/localhost/.test(url));
-            if (found) { page = await connect(found.webSocketDebuggerUrl); return; }
+            // Chyby starej appky nás už nezaujímajú.
+            if (found) { page = await connect(found.webSocketDebuggerUrl, id === ID ? errors : []); return; }
         } catch { /* appka ešte štartuje */ }
         await sleep(1000);
     }
@@ -124,7 +128,7 @@ const shot = (name) => {
     count += 1;
     writeFileSync(`${shots}/${String(count).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
 };
-const start = (...args) => adb('shell', 'am', 'start', '-W', '-n', ACTIVITY, ...args);
+const start = (activity, ...args) => adb('shell', 'am', 'start', '-W', '-n', activity, ...args);
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 
 /* Kde na displeji leží WebView: súčet posunov v strome okien. */
@@ -144,9 +148,12 @@ const bar = (type) => {
 };
 
 /* Posledné riadky záznamu systému, ktoré sa appky týkajú. */
-const log = (pattern, buffers) => {
-    try { return adb('logcat', '-d', '-v', 'brief', '-b', buffers).split('\n').filter(line => pattern.test(line)).slice(-28).join('\n').slice(-3600); } catch { return ''; }
+const log = (pattern, buffers, ...rest) => {
+    try { return adb('logcat', '-d', '-v', 'brief', '-b', buffers, ...rest).split('\n').filter(line => pattern.test(line)).slice(-28).join('\n').slice(-3600); } catch { return ''; }
 };
+
+// Čo sa dialo s oknami a procesmi: štarty, obnovenia, pády, nedostatok pamäte.
+const LIFE = /am_(proc_died|kill|crash|anr|low_memory)|wm_(create|relaunch|destroy|finish)\w*|configuration_changed/;
 
 const done = [];
 let current = '';
@@ -159,23 +166,51 @@ const step = async (name, action) => {
 };
 
 const walk = async () => {
+    adb('logcat', '-c');
+    await step('v starej appke skopíruje celú zálohu', async () => {
+        start(OLD_ACTIVITY);
+        await attach(OLD_ID);
+        await sleep(2000);
+        const saved = JSON.stringify({ [OLD_HERO.id]: OLD_HERO });
+        await run(`localStorage.setItem('fl_characters', ${JSON.stringify(saved)}); localStorage.setItem('fl_last_char_id', '${OLD_HERO.id}'); setTimeout(() => location.reload(), 100); 1`);
+        await sleep(2500);
+        await tap('Otevřít menu');
+        await tap('Export');
+        await tap('Celá záloha');
+        await tap('Kopírovat text');
+        await sees('Zkopírováno');
+        shot('stara');
+    });
     await step('otvorí sa', async () => {
-        adb('logcat', '-c');
-        const time = start().match(/TotalTime: (\d+)/)?.[1];
+        const time = start(ACTIVITY).match(/TotalTime: (\d+)/)?.[1];
         await attach();
         await sees('Vytvořit postavu');
         await sleep(2500);
         shot('obalka');
         return `${time} ms`;
     });
-    await step('prevezme postavu zo zálohy 1.8.x', async () => {
+    await step('prevezme postavu zo schránky', async () => {
         await tap('Načíst zálohu');
         await tap('Vložit text');
+        // Naozajstný dotyk otvorí aj klávesnicu, Ctrl+V vloží to, čo skopírovala stará.
+        const field = await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`);
+        adb('shell', 'input', 'tap', String(Math.round(field.x)), String(Math.round(field.y + (webViewTop() || 0))));
+        await sleep(1500);
         await run(`document.querySelector('textarea').focus()`);
-        await page.send('Input.insertText', { text: JSON.stringify({ stara: OLD_HERO }) });
+        adb('shell', 'input', 'keycombination', '113', '50');
+        await waitFor('text zo schránky', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 5);
+        shot('vlozene');
         await tap('Načíst', true);
         await sees(OLD_HERO.name, 'header');
         shot('postavy');
+        // Výbava, zásoby, mince aj talent prešli bez straty.
+        const moved = () => run(`(() => {
+            const hero = Object.values(JSON.parse(localStorage.getItem('fl_characters') || '{}'))[0];
+            return hero ? [hero.weapons[0]?.name, hero.armor?.name, hero.inventory[0]?.name, hero.consumables.arrows, hero.money.silver, hero.skills.marksmanship, hero.talents.find(one => one.id === 'path_of_the_arrow')?.rank, hero.attributes.strength.current].join(', ') : '';
+        })()`);
+        const wanted = 'Krátký luk, Kožená zbroj, Lano, K10, 7, 3, 2, 3';
+        await waitFor('uloženú postavu', moved);
+        if (await moved() !== wanted) throw new Error(`Prenos nie je úplný: ${await moved()} namiesto ${wanted}`);
     });
     await step('otvorí všetky štyri strany', async () => {
         for (const [tab, words] of [['Boj', 'Kdo hraje první'], ['Výprava', 'Co teď děláš'], ['Knihy', 'Najít cokoli'], ['Deník', 'Svaly']]) {
@@ -190,10 +225,11 @@ const walk = async () => {
         if (!above || !below || start === null) return 'nezmerané';
         const page = await run(`(() => {
             const edges = (where, side) => [...document.querySelectorAll(where + ' button')].filter(node => node.offsetParent !== null).map(node => node.getBoundingClientRect()[side] * devicePixelRatio);
-            return { top: Math.min(...edges('[data-mobile-header]', 'top')), bottom: Math.max(...edges('nav[aria-label="Hlavní"]', 'bottom')) };
+            return { top: Math.min(...edges('[data-mobile-header]', 'top')), bottom: Math.max(...edges('nav[aria-label="Hlavní"]', 'bottom')), pixel: devicePixelRatio };
         })()`);
+        // Výška strany sa zaokrúhľuje na celé pixely stránky, o jeden sa preto smie minúť.
         const gaps = { hore: Math.round(start + page.top - above.bottom), dole: Math.round(below.top - start - page.bottom) };
-        if (gaps.hore < -1 || gaps.dole < -1) throw new Error(`Ovládanie zasahuje pod lišty: ${JSON.stringify({ gaps, above, below, start, page })}`);
+        if (Math.min(gaps.hore, gaps.dole) < -page.pixel - 1) throw new Error(`Ovládanie zasahuje pod lišty: ${JSON.stringify({ gaps, above, below, start, page })}`);
         return `rezerva hore ${gaps.hore} px, dole ${gaps.dole} px`;
     });
     await step('hodí kockami', async () => {
@@ -221,7 +257,7 @@ const walk = async () => {
         await sleep(700);
     });
     await step('skratka z ikony otvorí výpravu', async () => {
-        start('-a', 'android.intent.action.VIEW', '-d', `${ID}://vyprava`);
+        start(ACTIVITY, '-a', 'android.intent.action.VIEW', '-d', `${ID}://vyprava`);
         await attach();
         await sees('Co teď děláš', 'main');
     });
@@ -238,7 +274,7 @@ const walk = async () => {
     });
     await step('po vypnutí a zapnutí má postavu stále uloženú', async () => {
         adb('shell', 'am', 'force-stop', ID);
-        start();
+        start(ACTIVITY);
         await attach();
         await sees(OLD_HERO.name, 'header');
         shot('po-restarte');
@@ -265,9 +301,9 @@ try {
             break;
         } catch (error) {
             await sleep(2000);
-            if (!error.lost || turn === 3 || pidof() !== pid) throw error;
-            note('warning', 'Obnovené okno', `Pri kroku „${current}“ systém obnovil okno appky (proces ${pid} žije), skúšam odznova.\n${log(/wm_(re)?(launch|start|create|destroy)|configuration_changed/i, 'events')}`);
-            adb('shell', 'pm', 'clear', ID);
+            if (!error.lost || turn === 3 || pidof(target) !== pid) throw error;
+            note('warning', 'Obnovené okno', `Pri kroku „${current}“ systém obnovil okno appky (proces ${pid} žije), skúšam odznova.\n${log(LIFE, 'events')}`);
+            [ID, OLD_ID].forEach(id => adb('shell', 'pm', 'clear', id));
             done.length = 1;
         }
     }
@@ -280,10 +316,10 @@ try {
     note('notice', `Android ${android}`, `${webView}\n${done.map(line => `✔ ${line}`).join('\n')}`);
 } catch (error) {
     try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
-    note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces: ${pid || '–'} → ${pidof() || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
+    note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces ${target}: ${pid || '–'} → ${pidof(target) || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
     note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
-    note('error', 'Udalosti', log(new RegExp(`${ID.replaceAll('.', '\\.')}|lowmemorykiller|am_low_memory`, 'i'), 'events'));
-    note('error', 'Záznam', log(/capacitor|chromium|AndroidRuntime|WebViewFactory|libc|DEBUG|zz\.denik2/i, 'main,system'));
+    note('error', 'Udalosti', log(LIFE, 'events'));
+    if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
     process.exitCode = 1;
 } finally {
     page?.close();
