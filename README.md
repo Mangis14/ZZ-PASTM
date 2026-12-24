@@ -2,133 +2,41 @@
 
 Mobilný a webový denník postavy pre stolovú RPG hru Forbidden Lands / Zapovězené země.
 
-![Stack](https://img.shields.io/badge/React%20%2B%20Vite%20%2B%20Capacitor-Android-green.svg)
-![Main](https://img.shields.io/badge/main-aktu%C3%A1lny%20v%C3%BDvoj-blue.svg)
+> Aktuálna verzia je `2.0.0`. **[Stiahnuť APK pre Android](https://github.com/Mangis14/ZZ-PASTM/releases/latest)**
 
-> Aktuálna publikovaná verzia je `1.8.6`.
+## Inštalácia
 
-## Najnovšie funkcie
+Stiahni `ZZ-Denik-<verzia>.apk` z [posledného vydania](https://github.com/Mangis14/ZZ-PASTM/releases/latest) a otvor ho v telefóne (Android 7 a novší). Novšia verzia sa nainštaluje cez staršiu a postavy ostanú.
 
-- Filter talentu Cesta mnoha věcí v Zboží (stupne I.–III., počet bodov vôle, cena vo vôli pri každej položke).
-- Rodové talenty podľa Průvodce hráče sa priraďujú automaticky podľa rodu; záložka Rodové s upozornením pri inom rode.
-- Půlelf (Duševní síla): prvý utratený bod vôle sa počíta za dva.
-- Revízia katalógu Zboží podľa českého Průvodce hráče.
-- Kompletný responzívny overhaul Denníka s prehľadnými dlaždicami.
-- Personalizácia Denníka:
-  - zbalenie a rozbalenie každej dlaždice,
-  - uloženie otvoreného a zbaleného stavu,
-  - zmena poradia dlaždíc podržaním,
-  - uloženie preferovaného herného prehľadu,
-  - obnovenie predvoleného rozloženia,
-  - režim Hra, ktorý skryje editačné tlačidlá.
-- Opravené plynulé presúvanie dlaždíc bez nechceného označovania textu.
-- Android tlačidlo Späť najprv presunie stránku hore, potom sa vráti na Denník a na úvodnej obrazovke ponúkne úplné ukončenie aplikácie.
-- Spodná navigácia sa automaticky skryje pri každom otvorenom dialógu alebo module, aby neblokovala spodné tlačidlá.
-- Karty vlastností v poradí `SIL`, `OBR`, `BYS`, `OSO` s jasným zdravým, poškodeným a vyradeným stavom.
-- Klikateľný horný panel s vlastnosťami, stavmi, vôľou, záťažou a farebným mešcom.
-- Kliknutie na horný indikátor otvorí a presunie používateľa na príslušnú dlaždicu.
-- Automatické otvorenie menu Nová postava, ak ešte nie je vytvorená žiadna postava.
-- Opravený výpočet záťaže z maximálnej Sily; Soumar úrovne 3 pridáva `+10`.
-- Možnosť odstrániť aj prázdne sloty inventára a bezpečne vyčistiť celý inventár po potvrdení.
-- Potvrdenie pred zmenou maximálnej hodnoty vlastnosti.
-- Výber talentov a kúziel zostáva otvorený pri pridávaní viacerých položiek.
-- Odstránená swipe navigácia a horizontálne slide animácie pre plynulejšie používanie na telefóne.
+**Prechod zo starej appky 1.8:** verzia 2 sa nainštaluje vedľa nej ako samostatná appka. Postavy prenesieš zálohou:
 
-## Zboží
+1. v starej: Menu → Export → Celá záloha → Kopírovat text,
+2. v novej: Načíst zálohu → Vložit text → Načíst,
+3. keď sú postavy na mieste, starú môžeš odinštalovať.
 
-- Samostatné hlavné kategórie bez spájania do všeobecných skupín.
-- Viacnásobný výber kategórií.
-- Vyhľadávanie, radenie, rýchle filtre a aktívne filtre.
-- Uloženie posledného filtra pri návrate na kartu.
-- Katalóg sa synchronizuje z Google Drive a transformuje do jednotného formátu.
-- Android a offline režim používajú posledný pribalený transformovaný katalóg.
+## Čo denník vie
 
-## Kúzla
+- **Hody:** ťuknutie na dovednosť, zbraň alebo činnosť pripraví celý hod aj s talentmi, výbavou a zraneniami, ukáže šancu na úspech a zapíše následky. Kocky sú 3D.
+- **Boj:** iniciatíva, dlhé a krátke akcie, útok, krytie, úhyb, prijatý zásah so zbrojou, zlomenie a kritické zranenia.
+- **Výprava:** štvrtiny dňa, počasie, terén, svetlo, jedlo, voda a spánok, pochod, hliadka, tábor, zber, lov, rybolov, chlad, jedy a choroby.
+- **Tvrdza:** založenie, stavby, ľudia, sklad, pokladňa, týždne a obliehanie.
+- **Výroba:** recepty z tabuliek tovaru, špeciálne suroviny, kvalita, lektvary, jedy a opravy.
+- **Mágia:** kúzla podľa škôl, sila kúzla, prísady, grimoár, nehody a učenie.
+- **Knihy:** tovar s nákupom, talenty, kúzla, pravidlá, kronika a počasie. Hľadanie nájde čokoľvek aj s preklepom a bez diakritiky.
+- **Krok späť** pri každej zmene, viac postáv, zálohy, svetlá a tmavá téma.
 
-- Responzívne kategórie podľa školy mágie.
-- Viacnásobný výber škôl.
-- Filtrovanie podľa stupňa a stavu `Naučené` / `Ostatné`.
-- Vyhľadávanie podľa názvu, školy, popisu a pomôcky.
-- Rovnaké filtre pri pridávaní nového kúzla.
-- Vyhľadávanie medzi naučenými kúzlami priamo v Denníku.
+Všetko funguje bez internetu a postavy ostávajú v telefóne.
 
-## Ďalšie funkcie
+## Podľa akých pravidiel
 
-- Správa viacerých postáv a sprievodca vytvorením novej postavy.
-- Boj, inventár, zdroje, talenty, kúzla, kritické zranenia, zvieratá a poznámky.
-- Export a import postáv a záloh.
-- Svetlý a tmavý režim.
-- Webová aplikácia aj Android aplikácia cez Capacitor.
+Najprv domáce pravidlá skupiny, potom jej talenty, kúzla a tovar, až nakoniec oficiálna príručka. Pri každom pravidle a bonuse appka ukáže, odkiaľ je. Podklady skupiny sú v [`References/`](References/).
 
 ## Štruktúra repozitára
 
-- [`zz-denik/src/`](zz-denik/src/) - React aplikácia.
-- [`zz-denik/src/components/`](zz-denik/src/components/) - komponenty Denníka, katalógov a dialógov.
-- [`zz-denik/backend/`](zz-denik/backend/) - katalógový import, Google Drive synchronizácia a lokálne API.
-- [`zz-denik/import_files/`](zz-denik/import_files/) - zdrojové dokumenty používané pri importe.
-- [`zz-denik/android/`](zz-denik/android/) - Capacitor Android projekt.
-- [`zz-denik/CHANGELOG.md`](zz-denik/CHANGELOG.md) - kompletný prehľad zmien.
-
-## Lokálne spustenie
-
-```powershell
-cd zz-denik
-npm install
-npm run dev
-```
-
-Produkčný web build:
-
-```powershell
-npm run build
-```
-
-## Katalóg a Google Drive
-
-Synchronizácia Google Drive zdrojov a následný import:
-
-```powershell
-cd zz-denik
-npm run catalog:sync-google
-```
-
-Import lokálnych zdrojov:
-
-```powershell
-npm run catalog:import
-```
-
-Lokálny katalógový backend:
-
-```powershell
-npm run backend:dev
-```
-
-## Android build
-
-```powershell
-cd zz-denik
-npm run build
-npx cap sync android
-cd android
-.\gradlew.bat assembleDebug
-```
-
-Výsledné debug APK:
-
-```text
-zz-denik/android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-Posledné publikované APK v koreňovom adresári je [`FL_1.8.6.apk`](FL_1.8.6.apk).
-
-## Technológie
-
-- React 18
-- Vite 5
-- Tailwind CSS
-- Capacitor 8
-- Node.js katalógový backend
+- [`zz-denik/`](zz-denik/) – appka: web, Android a iOS. Ako ju spustiť, zostaviť a vydať, je v [jej README](zz-denik/README.md).
+- [`zz-denik/CHANGELOG.md`](zz-denik/CHANGELOG.md) – prehľad zmien.
+- [`References/`](References/) – domáce pravidlá, talenty, kúzla, tovar, bohovia a kritické zranenia.
+- `FL_1.8.x.apk` – staré verzie appky.
 
 ## Licencia
 

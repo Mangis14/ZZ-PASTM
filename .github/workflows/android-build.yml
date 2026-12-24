@@ -185,3 +185,11 @@ jobs:
           files: ZZ-Denik-${{ needs.build.outputs.version }}.apk
           fail_on_unmatched_files: true
           generate_release_notes: true
+          body: |
+            **Inštalácia:** stiahni `ZZ-Denik-${{ needs.build.outputs.version }}.apk` a otvor ho v telefóne (Android 7 a novší). Verziu 2.0 a novšiu len aktualizuje a postavy ostanú.
+
+            **Máš starú appku 1.8?** Nová sa nainštaluje vedľa nej, postavy prenesieš zálohou:
+            1. v starej: Menu → Export → Celá záloha → Kopírovat text,
+            2. v novej: Načíst zálohu → Vložit text → Načíst.
+
+            Keď ich v novej vidíš, starú môžeš odinštalovať.
