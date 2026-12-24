@@ -15,8 +15,8 @@ let sequence = 0;
 export const useUi = (selector) => useStore(store, selector);
 export const getUi = () => store.get();
 
-/* Prepne stránku ako otočenie listu (View Transitions, ak ich zariadenie vie).
-   `instant` = appka sa práve otvára a niet čo otáčať. */
+/* Prepne stránku ako otočenie listu: data-turn povie CSS, z ktorej strany list
+   pristane. `instant` = appka sa práve otvára a niet čo otáčať. */
 export const navigate = (view, { instant = false } = {}) => {
     const { view: current } = store.get();
     if (view === current) {
@@ -24,23 +24,11 @@ export const navigate = (view, { instant = false } = {}) => {
         return;
     }
     const order = (name) => PAGES.indexOf(rootOf(name)) * 2 + (rootOf(name) === name ? 0 : 1);
-    document.documentElement.dataset.turn = order(view) < order(current) ? 'back' : 'next';
-    const apply = () => {
-        store.set(state => ({ ...state, view }));
-        window.scrollTo(0, 0);
-    };
-    if (instant) {
-        apply();
-        return;
-    }
-    playPage();
-    if (document.startViewTransition && !reducedMotion()) {
-        const transition = document.startViewTransition(apply);
-        transition.finished.catch(() => {});
-        transition.ready.catch(() => {});
-    } else {
-        apply();
-    }
+    const turn = order(view) < order(current) ? 'back' : 'next';
+    document.documentElement.dataset.turn = instant ? 'none' : turn;
+    if (!instant) playPage();
+    store.set(state => ({ ...state, view }));
+    window.scrollTo(0, 0);
 };
 
 /* Vrstvy: `type` vyberie komponent v LayerHost, `props` mu sadnú na mieru. */

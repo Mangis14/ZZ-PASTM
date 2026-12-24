@@ -69,7 +69,7 @@ const App = () => {
                 <>
                     <Header />
                     <main className="main-content-layout">
-                        <div className="fl-page">
+                        <div key={view} className="fl-page">
                             <ErrorBoundary resetKey={view}><Suspense fallback={<div className="min-h-[70vh]" />}><Screen /></Suspense></ErrorBoundary>
                         </div>
                     </main>

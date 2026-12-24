@@ -457,6 +457,7 @@ body.fl-scroll-lock .fl-bottom-nav,
 /* Obsah pod pevnou hlavičkou a nad spodnou navigáciou.
    Výšky sú merané, takže rozloženie prežije aj systémové škálovanie písma. */
 .main-content-layout {
+  overflow-x: clip; /* strana, ktorá prilieta zboku, nesmie rozšíriť stránku */
   padding-top: calc(var(--app-header-height) + 10px);
   padding-bottom: calc(var(--safe-bottom) + var(--app-bottom-nav-height) + 24px);
   padding-left: max(0.875rem, var(--safe-left));
@@ -533,46 +534,13 @@ body.fl-scroll-lock .fl-bottom-nav,
   }
 }
 
-/* Listovanie medzi stránkami (View Transitions; bez podpory sa len prepne). */
-@keyframes page-out-left { to { opacity: 0; transform: translateX(-26px); } }
+/* Listovanie: hlavička a spodná lišta stoja, nová strana pristane od kraja, z
+   ktorého sa otáča. Zámerne bez View Transitions: tie si celú (aj veľmi dlhú)
+   starú a novú stranu odfotia a na to slabšia grafika nestačí. */
 @keyframes page-in-right { from { opacity: 0; transform: translateX(34px); } }
-@keyframes page-out-right { to { opacity: 0; transform: translateX(26px); } }
 @keyframes page-in-left { from { opacity: 0; transform: translateX(-34px); } }
-
-.fl-page {
-  view-transition-name: fl-page;
-}
-
-/* Hlavička a spodná lišta stoja, list sa otáča pod nimi. */
-.app-header {
-  view-transition-name: fl-header;
-}
-
-.fl-bottom-nav {
-  view-transition-name: fl-nav;
-}
-
-::view-transition-group(root),
-::view-transition-group(fl-header),
-::view-transition-group(fl-nav) {
-  animation-duration: 0s;
-}
-
-::view-transition-old(fl-page) {
-  animation: page-out-left 130ms ease-in both;
-}
-
-::view-transition-new(fl-page) {
-  animation: page-in-right 240ms cubic-bezier(0.22, 0.9, 0.24, 1) 40ms both;
-}
-
-[data-turn='back']::view-transition-old(fl-page) {
-  animation-name: page-out-right;
-}
-
-[data-turn='back']::view-transition-new(fl-page) {
-  animation-name: page-in-left;
-}
+[data-turn='next'] .fl-page { animation: page-in-right 260ms cubic-bezier(0.22, 0.9, 0.24, 1) backwards; }
+[data-turn='back'] .fl-page { animation: page-in-left 260ms cubic-bezier(0.22, 0.9, 0.24, 1) backwards; }
 
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-down { to { transform: translateY(calc(100% + 16px)); } }
@@ -617,9 +585,7 @@ body.fl-scroll-lock .fl-bottom-nav,
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after,
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  *::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;

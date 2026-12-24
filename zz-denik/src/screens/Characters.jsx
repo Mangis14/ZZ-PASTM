@@ -5,6 +5,7 @@ import { exportAll, exportOne, lastBackup, legacyBackup, markBackup, readBackup 
 import { addCharacter, addCharacters, openCharacter, removeCharacter, replaceAllCharacters, useCharacters } from '../state/characters.js';
 import { navigate, openLayer, toast } from '../state/ui.js';
 import { DAYS, counted, plural } from '../utils/format.js';
+import { copyText } from '../native/clipboard.js';
 import { readFile, sendFile } from '../native/files.js';
 import { tap } from '../native/haptics.js';
 import { confirmAction } from '../shell/Confirm.jsx';
@@ -14,10 +15,6 @@ import Sigil from '../ui/Sigil.jsx';
 import { Button, Empty, Hint, RowButton, Section, cx } from '../ui/kit.jsx';
 import { ArrowRight, Check, ChevronDown, Copy, Download, PenLine, Plus, Share2, Trash2, Upload, Users } from '../ui/icons.jsx';
 
-const failed = (error) => {
-    console.error('Záloha zlyhala', error);
-    toast('Zálohu se nepodařilo uložit. Zkus ji zkopírovat.', 'error');
-};
 /* Oboje vráti true, len keď záloha naozaj odišla. */
 const send = async ({ name, text }, title) => {
     try {
@@ -26,17 +23,19 @@ const send = async ({ name, text }, title) => {
         toast(result === 'saved' ? `Uloženo jako ${name}.` : 'Odesláno.');
         return true;
     } catch (error) {
-        failed(error);
+        console.error('Záloha zlyhala', error);
+        toast('Zálohu se nepodařilo uložit. Zkus ji zkopírovat.', 'error');
         return false;
     }
 };
 const copy = async (text) => {
     try {
-        await navigator.clipboard.writeText(text);
+        await copyText(text);
         toast('Zkopírováno. Vlož to v druhém zařízení do „Vložit text“.');
         return true;
     } catch (error) {
-        failed(error);
+        console.error('Kopírovanie zlyhalo', error);
+        toast('Zkopírovat se to nepovedlo. Pošli zálohu jako soubor.', 'error');
         return false;
     }
 };
