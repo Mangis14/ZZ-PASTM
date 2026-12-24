@@ -1,10 +1,12 @@
 /* Skúška APK v emulátore: nainštaluje ho vedľa starej 1.8.x a prejde ako hráč.
    Do appky sa pripája cez DevTools vo WebView (debug APK ich má zapnuté), takže
    nepotrebuje žiadnu knižnicu. Výsledok je pri behu workflow ako poznámka.
+   Na porte 8787 musí bežať server družiny (`npm run dev:server`).
 
    node .github/scripts/try-apk.mjs nové.apk staré.apk */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { PARTY, narrate } from './narrator.mjs';
 
 const [apk, oldApk] = process.argv.slice(2);
 const ID = 'com.zz.denik2';
@@ -12,6 +14,8 @@ const OLD_ID = 'com.zz.denik';
 const ACTIVITY = `${ID}/com.zz.denik.MainActivity`;
 const OLD_ACTIVITY = `${OLD_ID}/com.zz.denik.MainActivity`;
 const PORT = 9222;
+// Telefón naň cez adb reverse vidí ako na vlastný.
+const SERVER = 'http://127.0.0.1:8787';
 
 const sleep = (time) => new Promise(resolve => setTimeout(resolve, time));
 const call = (args, timeout) => execFileSync('adb', args, { encoding: 'utf8', timeout, maxBuffer: 1 << 26 }).trim();
@@ -201,8 +205,10 @@ const copyBackup = async () => {
     await sleep(8000);
     return { said, worked: /^zkopírováno/i.test(said), backup };
 };
-/* Otvorí pole na zálohu a vloží doň schránku ako z klávesnice (alebo daný text). */
+/* Otvorí pole na zálohu a vloží doň schránku ako z klávesnice (alebo daný text).
+   Appka si vie schránku prečítať aj sama a pole by hneď zavrela; tu sa skúša ručná cesta. */
 const pasteBackup = async (backup = '') => {
+    await run(`navigator.clipboard.readText = () => Promise.reject(new Error('ručne')); 1`);
     await tap('Vložit text');
     await sleep(600);
     await touch(await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`));
@@ -212,6 +218,14 @@ const pasteBackup = async (backup = '') => {
     else adb('shell', 'input', 'keycombination', '113', '50');
     await waitFor('vložený text', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 8);
     return run(`document.querySelector('textarea').value`);
+};
+/* Napíše text do poľa s daným popisom. */
+const write = async (label, value) => {
+    const field = `[...document.querySelectorAll('[role=dialog] label')].find(node => node.textContent.startsWith(${JSON.stringify(label)}))?.querySelector('input')`;
+    await waitFor(`pole „${label}“`, () => run(`Boolean(${field})`));
+    await run(`(() => { const input = ${field}; input.focus(); input.select(); return 1; })()`);
+    await page.send('Input.insertText', { text: value });
+    await waitFor(`text v poli „${label}“`, () => run(`${field}.value === ${JSON.stringify(value)}`), 5);
 };
 /* Kocky kreslí v emulátore procesor a grafika je jeho najslabší článok. Preto sa
    všetko prejde s plochými a 3D príde na rad až nakoniec. Niektorému emulátoru WebView
@@ -341,6 +355,30 @@ const walk = async () => {
         start(ACTIVITY);
         await attach();
         await sees(OLD_HERO.name, 'header');
+    });
+    await step('z pozvánky vstúpi do družiny a hrá naživo s Vypravěčom', async () => {
+        adb('reverse', `tcp:${new URL(SERVER).port}`, `tcp:${new URL(SERVER).port}`);
+        const narrator = await narrate(SERVER);
+        // Úvodzovky pre shell v telefóne, inak by odkaz rozdelil na znaku &.
+        start(ACTIVITY, '-a', 'android.intent.action.VIEW', '-d', `'${ID}://pozvanka?server=${encodeURIComponent(SERVER)}&kod=${narrator.code}'`);
+        await attach();
+        await sees(PARTY, '[role=dialog]');
+        await write('Jak se jmenuješ ty', 'Petr');
+        await tap('Přidat se', true);
+        await sees('Co o mně vidí ostatní', '[role=dialog]');
+        back();
+        const hero = await narrator.hero(OLD_HERO.name);
+        if (hero.inventory?.[0]?.name !== 'Lano') throw new Error(`Vypravěč vidí v batohu: ${JSON.stringify(hero.inventory)}`);
+        await narrator.turn();
+        await sees('Den 5, večer', 'main');
+        await narrator.give(hero.doc, 'Runový klíč');
+        await waitFor('dar v batohu', () => run(`(localStorage.getItem('fl_characters') || '').includes('Runový klíč')`));
+        // A opačne: čo hráč zmení v telefóne, vidí Vypravěč.
+        await tap('Deník', true);
+        await tap('Hladový');
+        await narrator.change(hero.doc, 'hladu postavy', ({ conditions }) => conditions?.hungry === true);
+        await tap('Hladový');
+        narrator.close();
     });
     await step(LAST, async () => {
         const able = await knows3d();

@@ -49,8 +49,17 @@ jobs:
       - name: Run tests
         run: npm test
 
+      # Adresa servera družiny: Settings → Secrets and variables → Actions → Variables.
+      # Bez nej sa appka na adresu opýta pri zakladaní, pozvánky ju nesú v sebe.
       - name: Build web app
+        env:
+          VITE_PARTY_SERVER: ${{ vars.PARTY_SERVER }}
         run: npm run build
+
+      # Web aj družina na tom istom jadre, na akom bežia u Cloudflare.
+      - name: Try the party server
+        timeout-minutes: 5
+        run: npm run test:server
 
       - name: Sync Capacitor Android
         run: npx cap sync android
@@ -135,11 +144,27 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: zz-denik/package-lock.json
 
       - name: Download APK artifact
         uses: actions/download-artifact@v4
         with:
           name: ZZ-Denik-${{ needs.build.outputs.version }}
+
+      # Družina sa skúša naozaj: server beží tu a emulátor naň vidí cez adb reverse.
+      - name: Start the party server
+        working-directory: zz-denik
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci
+          mkdir -p dist
+          echo ok > dist/index.html
+          nohup npm run dev:server > "$RUNNER_TEMP/server.log" 2>&1 &
+          for turn in $(seq 60); do curl -sf http://127.0.0.1:8787/api/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
 
       - name: Enable KVM
         run: |
@@ -218,3 +243,7 @@ jobs:
             2. v novej: Načíst zálohu → Vložit text → Načíst.
 
             Keď ich v novej vidíš, starú môžeš odinštalovať. Ak stará hlási „Kopírování selhalo“, daj v nej radšej Zdieľať / Odeslat a v ponuke telefónu vyber kopírovanie.
+
+            **Hráte spolu?** Pozvánku do družiny otvor v prehliadači telefónu a ťukni na „Mám appku, otevřít v ní“.
+
+            **Čo je nové:** [prehľad zmien](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/zz-denik/CHANGELOG.md)
