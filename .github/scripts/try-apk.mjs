@@ -30,22 +30,32 @@ const OLD_HERO = {
 
 const errors = [];
 let page = null;
+let pid = '';
+const pidof = () => { try { return adb('shell', 'pidof', ID); } catch { return ''; } };
 
 const connect = (address) => new Promise((resolve, reject) => {
     const socket = new WebSocket(address);
     const waiting = new Map();
     let last = 0;
+    const lost = () => Object.assign(new Error('Appka prerušila spojenie.'), { lost: true });
+    const settle = (id, how) => {
+        const one = waiting.get(id);
+        if (!one) return;
+        clearTimeout(one.timer);
+        waiting.delete(id);
+        how(one);
+    };
     const send = (method, params = {}) => new Promise((done, fail) => {
-        last += 1;
-        waiting.set(last, { done, fail });
-        socket.send(JSON.stringify({ id: last, method, params }));
+        if (socket.readyState !== WebSocket.OPEN) { fail(lost()); return; }
+        const id = last += 1;
+        const timer = setTimeout(() => settle(id, one => one.fail(new Error(`Appka pol minúty neodpovedá (${method}).`))), 30000);
+        waiting.set(id, { done, fail, timer });
+        socket.send(JSON.stringify({ id, method, params }));
     });
     socket.onmessage = ({ data }) => {
         const { id, result, error, method, params } = JSON.parse(data);
         if (id) {
-            const { done, fail } = waiting.get(id);
-            waiting.delete(id);
-            if (error) fail(new Error(error.message)); else done(result);
+            settle(id, one => (error ? one.fail(new Error(error.message)) : one.done(result)));
         } else if (method === 'Runtime.exceptionThrown') {
             errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
         } else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
@@ -53,13 +63,15 @@ const connect = (address) => new Promise((resolve, reject) => {
         }
     };
     socket.onerror = () => reject(new Error('Spojenie s appkou zlyhalo.'));
+    socket.onclose = () => [...waiting.keys()].forEach(id => settle(id, one => one.fail(lost())));
     socket.onopen = () => send('Runtime.enable').then(() => resolve({ send, close: () => socket.close() }), reject);
 });
 const attach = async () => {
     page?.close();
     for (let turn = 0; turn < 90; turn += 1) {
         try {
-            adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${adb('shell', 'pidof', ID)}`);
+            pid = pidof();
+            adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
             const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
             const found = pages.find(({ type, url }) => type === 'page' && /^https?:\/\/localhost/.test(url));
             if (found) { page = await connect(found.webSocketDebuggerUrl); return; }
@@ -115,21 +127,38 @@ const shot = (name) => {
 const start = (...args) => adb('shell', 'am', 'start', '-W', '-n', ACTIVITY, ...args);
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 
+/* Kde na displeji leží WebView: súčet posunov v strome okien. */
+const webViewTop = () => {
+    const views = adb('shell', 'dumpsys', 'activity', ACTIVITY).split('\n')
+        .map(line => line.match(/^(\s*)([\w.$]+)\{\w+ \S+ \S+ -?\d+,(-?\d+)--?\d+,-?\d+/)).filter(Boolean)
+        .map(([, space, name, top]) => ({ depth: space.length, name, top: Number(top) }));
+    const at = views.findIndex(({ name }) => name.endsWith('WebView'));
+    if (at < 0) return null;
+    let { depth, top } = views[at];
+    for (const view of views.slice(0, at).reverse()) if (view.depth < depth) { depth = view.depth; top += view.top; }
+    return top;
+};
+const bar = (type) => {
+    const frame = adb('shell', 'dumpsys', 'window').match(new RegExp(`type=${type} frame=\\[-?\\d+,(\\d+)\\]\\[\\d+,([1-9]\\d*)\\]`));
+    return frame && { top: Number(frame[1]), bottom: Number(frame[2]) };
+};
+
+/* Posledné riadky záznamu systému, ktoré sa appky týkajú. */
+const log = (pattern, buffers) => {
+    try { return adb('logcat', '-d', '-v', 'brief', '-b', buffers).split('\n').filter(line => pattern.test(line)).slice(-28).join('\n').slice(-3600); } catch { return ''; }
+};
+
 const done = [];
+let current = '';
 const step = async (name, action) => {
+    current = name;
     console.log(`… ${name}`);
     const extra = await action();
     done.push(extra ? `${name} (${extra})` : name);
     console.log(`✔ ${done.at(-1)}`);
 };
 
-try {
-    await step('nainštaluje sa vedľa 1.8.x', async () => {
-        adb('install', '-r', oldApk);
-        adb('install', '-r', apk);
-        const installed = adb('shell', 'pm', 'list', 'packages', OLD_ID).split(/\s+/).sort().join(' ');
-        if (installed !== `package:${OLD_ID} package:${ID}`) throw new Error(`Nainštalované: ${installed}`);
-    });
+const walk = async () => {
     await step('otvorí sa', async () => {
         adb('logcat', '-c');
         const time = start().match(/TotalTime: (\d+)/)?.[1];
@@ -156,6 +185,17 @@ try {
             shot(tab.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase());
         }
     });
+    await step('nič nie je pod lištami systému', async () => {
+        const [above, below, start] = [bar('statusBars'), bar('navigationBars'), webViewTop()];
+        if (!above || !below || start === null) return 'nezmerané';
+        const page = await run(`(() => {
+            const edges = (where, side) => [...document.querySelectorAll(where + ' button')].filter(node => node.offsetParent !== null).map(node => node.getBoundingClientRect()[side] * devicePixelRatio);
+            return { top: Math.min(...edges('[data-mobile-header]', 'top')), bottom: Math.max(...edges('nav[aria-label="Hlavní"]', 'bottom')) };
+        })()`);
+        const gaps = { hore: Math.round(start + page.top - above.bottom), dole: Math.round(below.top - start - page.bottom) };
+        if (gaps.hore < -1 || gaps.dole < -1) throw new Error(`Ovládanie zasahuje pod lišty: ${JSON.stringify({ gaps, above, below, start, page })}`);
+        return `rezerva hore ${gaps.hore} px, dole ${gaps.dole} px`;
+    });
     await step('hodí kockami', async () => {
         await tap('Boj zblízka');
         await sees('Hodit', '[role=dialog]');
@@ -181,9 +221,6 @@ try {
         await sleep(700);
     });
     await step('skratka z ikony otvorí výpravu', async () => {
-        adb('root');
-        await sleep(3000);
-        adb('wait-for-device');
         start('-a', 'android.intent.action.VIEW', '-d', `${ID}://vyprava`);
         await attach();
         await sees('Co teď děláš', 'main');
@@ -206,6 +243,34 @@ try {
         await sees(OLD_HERO.name, 'header');
         shot('po-restarte');
     });
+};
+
+try {
+    // Skratky z ikony smie skúšať len root. Prepnutie reštartuje adb, preto hneď na začiatku.
+    adb('root');
+    await sleep(3000);
+    adb('wait-for-device');
+    await step('nainštaluje sa vedľa 1.8.x', async () => {
+        adb('install', '-r', oldApk);
+        adb('install', '-r', apk);
+        const installed = adb('shell', 'pm', 'list', 'packages', OLD_ID).split(/\s+/).sort().join(' ');
+        if (installed !== `package:${OLD_ID} package:${ID}`) throw new Error(`Nainštalované: ${installed}`);
+    });
+    /* Čerstvo naštartovaný systém vie okno appky sám obnoviť (napr. keď nastaví
+       farby podľa tapety) a tým zavrie spojenie. Keď proces žije ďalej, nie je to
+       pád a prechádzka sa zopakuje od začiatku. */
+    for (let turn = 1; ; turn += 1) {
+        try {
+            await walk();
+            break;
+        } catch (error) {
+            await sleep(2000);
+            if (!error.lost || turn === 3 || pidof() !== pid) throw error;
+            note('warning', 'Obnovené okno', `Pri kroku „${current}“ systém obnovil okno appky (proces ${pid} žije), skúšam odznova.\n${log(/wm_(re)?(launch|start|create|destroy)|configuration_changed/i, 'events')}`);
+            adb('shell', 'pm', 'clear', ID);
+            done.length = 1;
+        }
+    }
     const crash = adb('logcat', '-b', 'crash', '-d');
     if (crash.includes(ID)) throw new Error(`Pád appky:\n${crash.slice(0, 2500)}`);
     if (errors.length) throw new Error(`Chyby v appke:\n${[...new Set(errors)].join('\n').slice(0, 2500)}`);
@@ -215,9 +280,10 @@ try {
     note('notice', `Android ${android}`, `${webView}\n${done.map(line => `✔ ${line}`).join('\n')}`);
 } catch (error) {
     try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
-    let log = '';
-    try { log = adb('logcat', '-d', '-t', '400', '*:E').split('\n').filter(line => /capacitor|chromium|AndroidRuntime|zz\.denik/i.test(line)).slice(-12).join('\n'); } catch { /* bez výpisu */ }
-    note('error', 'Skúška APK', `${error.message}\nHotové: ${done.join(', ') || 'nič'}\n${[...new Set(errors)].slice(0, 5).join('\n')}\n${log}`);
+    note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces: ${pid || '–'} → ${pidof() || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
+    note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
+    note('error', 'Udalosti', log(new RegExp(`${ID.replaceAll('.', '\\.')}|lowmemorykiller|am_low_memory`, 'i'), 'events'));
+    note('error', 'Záznam', log(/capacitor|chromium|AndroidRuntime|WebViewFactory|libc|DEBUG|zz\.denik2/i, 'main,system'));
     process.exitCode = 1;
 } finally {
     page?.close();
