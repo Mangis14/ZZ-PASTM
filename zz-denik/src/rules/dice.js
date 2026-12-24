@@ -53,14 +53,11 @@ export const poolSize = (pool) => (
     count(pool?.base) + count(pool?.skill) + count(pool?.gear) + count(pool?.negative) + (pool?.artifacts?.length || 0)
 );
 
+/* Férová náhoda: crypto namiesto Math.random. Má ju každý prehliadač, v ktorom appka beží. */
 const defaultRandom = () => {
-    // Férová náhoda: crypto namiesto Math.random, keď je k dispozícii.
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-        const buffer = new Uint32Array(1);
-        crypto.getRandomValues(buffer);
-        return buffer[0] / 4294967296;
-    }
-    return Math.random();
+    const buffer = new Uint32Array(1);
+    crypto.getRandomValues(buffer);
+    return buffer[0] / 4294967296;
 };
 
 export const rollDie = (sides, random = defaultRandom) => 1 + Math.floor(random() * sides);

@@ -1,12 +1,13 @@
 /* Spoločné kúsky strán sprievodcu. */
 import React from 'react';
 import { tap } from '../../native/haptics.js';
+import { rollDie } from '../../rules/dice.js';
 import { Button, cx } from '../../ui/kit.jsx';
 import { Dice5 } from '../../ui/icons.jsx';
 
 export const pick = (list, except) => {
     const pool = list.filter(item => item !== except);
-    return pool[Math.floor(Math.random() * pool.length)] ?? list[0];
+    return pool[rollDie(pool.length) - 1] ?? list[0];
 };
 
 export const Label = ({ children, aside, className }) => (

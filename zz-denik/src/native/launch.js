@@ -21,8 +21,9 @@ const TARGETS = new Map([
 ]);
 
 const open = (name, options) => {
+    const target = TARGETS.get(name);
     // Bez postavy aj bez družiny je na obrazovke obálka a niet čo otvoriť.
-    if (getChar().id || isActive()) TARGETS.get(name)?.(options);
+    if (typeof target === 'function' && (getChar().id || isActive())) target(options);
 };
 /* Pozvánka sa otvorí aj tomu, kto ešte žiadnu postavu nemá. */
 const invited = (address) => {
