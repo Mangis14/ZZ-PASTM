@@ -14,6 +14,8 @@ Stiahni `ZZ-Denik-<verzia>.apk` z [posledného vydania](https://github.com/Mangi
 2. v novej: Načíst zálohu → Vložit text → Načíst,
 3. keď sú postavy na mieste, starú môžeš odinštalovať.
 
+Ak stará hlási „Kopírování selhalo“, daj v nej radšej Zdieľať / Odeslat a v ponuke telefónu vyber kopírovanie.
+
 ## Čo denník vie
 
 - **Hody:** ťuknutie na dovednosť, zbraň alebo činnosť pripraví celý hod aj s talentmi, výbavou a zraneniami, ukáže šancu na úspech a zapíše následky. Kocky sú 3D.

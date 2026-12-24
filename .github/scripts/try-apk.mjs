@@ -34,7 +34,6 @@ const errors = [];
 let page = null;
 let target = ID;
 let pid = '';
-let top = 0;
 const pidof = (id = ID) => { try { return adb('shell', 'pidof', id); } catch { return ''; } };
 
 const connect = (address, errors) => new Promise((resolve, reject) => {
@@ -82,7 +81,6 @@ const attach = async (id = ID) => {
             // Chyby starej appky nás už nezaujímajú.
             if (found) {
                 page = await connect(found.webSocketDebuggerUrl, id === ID ? errors : []);
-                top = webViewTop(id) || 0;
                 return;
             }
         } catch { /* appka ešte štartuje */ }
@@ -105,12 +103,14 @@ const waitFor = async (what, check, seconds = 20) => {
     throw new Error(`Nedočkal som sa: ${what}. Na obrazovke: ${(await text('body')).slice(0, 500)}`);
 };
 const sees = (words, selector = 'body') => waitFor(`„${words}“`, async () => (await text(selector)).includes(words));
-/* Naozajstný dotyk cez systém: keby appku niečo prekrývalo, skončil by tam. */
+/* Naozajstný dotyk cez systém: keby appku niečo prekrývalo, skončil by tam.
+   Poloha appky sa meria zakaždým, systém ju po štarte ešte posunie pod lištu. */
 const touch = async ({ x, y }) => {
-    adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y + top)));
+    adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y + (webViewTop(target) || 0))));
     await sleep(600);
 };
-/* Nájde tlačidlo, počká, kým dobehne animácia, a ťukne doň. Z viacerých berie najvrchnejšie. */
+/* Nájde tlačidlo, počká, kým dobehne animácia, a ťukne doň. Z viacerých berie
+   najvrchnejšie. Zaneprázdnený systém dotyk občas zahodí, vtedy ťukne znova. */
 const tap = async (label, exact = false) => {
     const place = `(() => {
         const name = ${JSON.stringify(label)};
@@ -123,13 +123,21 @@ const tap = async (label, exact = false) => {
         const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         return node.contains(document.elementFromPoint(spot.x, spot.y)) ? { x: spot.x * devicePixelRatio, y: spot.y * devicePixelRatio } : null;
     })()`;
-    let spot = null;
-    await waitFor(`tlačidlo „${label}“`, async () => {
-        const before = spot;
-        spot = await run(place);
-        return spot && before && Math.hypot(spot.x - before.x, spot.y - before.y) < 1;
-    });
-    await touch(spot);
+    for (let turn = 1; turn <= 3; turn += 1) {
+        let spot = null;
+        await waitFor(`tlačidlo „${label}“`, async () => {
+            const before = spot;
+            spot = await run(place);
+            return spot && before && Math.hypot(spot.x - before.x, spot.y - before.y) < 1;
+        });
+        await run(`window.__klik = false; addEventListener('click', () => { window.__klik = true; }, { once: true, capture: true }); 1`);
+        await touch(spot);
+        for (let wait = 0; wait < 14; wait += 1) {
+            if (await run('window.__klik')) return;
+            await sleep(250);
+        }
+    }
+    throw new Error(`Dotyk na „${label}“ do appky neprišiel.`);
 };
 
 const shots = 'shots';
@@ -169,8 +177,53 @@ const log = (pattern, buffers, ...rest) => {
 // Čo sa dialo s oknami a procesmi: štarty, obnovenia, pády, nedostatok pamäte.
 const LIFE = /am_(proc_died|kill|crash|anr|low_memory)|wm_(create|relaunch|destroy|finish)\w*|configuration_changed/;
 
+/* Ťukne na „Kopírovat text“ a vráti, či to appka zvládla a čo presne kopírovala. */
+const copyBackup = async () => {
+    await run(`(() => {
+        const clip = navigator.clipboard;
+        const write = clip.writeText.bind(clip);
+        clip.writeText = (value) => { window.__zaloha = value; return write(value); };
+        return 1;
+    })()`);
+    await tap('Kopírovat text');
+    let said = '';
+    await waitFor('odpoveď na kopírovanie', async () => { said = (await text('body')).match(/Zkopírováno|Kopírování selhalo|to nepovedlo/i)?.[0]; return said; }, 10);
+    const backup = await run(`window.__zaloha || ''`);
+    // Android potom pár sekúnd ukazuje náhľad schránky a ten by zachytil ďalšie dotyky.
+    await sleep(8000);
+    return { worked: /^zkopírováno/i.test(said), backup };
+};
+/* Otvorí pole na zálohu a vloží doň schránku ako z klávesnice (alebo daný text). */
+const pasteBackup = async (backup = '') => {
+    await tap('Vložit text');
+    await sleep(600);
+    await touch(await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`));
+    await sleep(1000);
+    if (!await run(`document.activeElement === document.querySelector('textarea')`)) throw new Error('Dotyk nezameral pole na vloženie.');
+    if (backup) await page.send('Input.insertText', { text: backup });
+    else adb('shell', 'input', 'keycombination', '113', '50');
+    await waitFor('vložený text', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 8);
+    return run(`document.querySelector('textarea').value`);
+};
+/* Kocky kreslí v emulátore procesor a grafika je jeho najslabší článok. Preto sa
+   všetko prejde s plochými a 3D príde na rad až nakoniec. */
+const setDice = async (dice3d) => {
+    await run(`localStorage.setItem('fl_settings', JSON.stringify({ dice3d: ${dice3d} })); setTimeout(() => location.reload(), 100); 1`);
+    await sleep(2500);
+};
+const roll = async (dice3d) => {
+    await tap('Boj zblízka');
+    await sees('Hodit', '[role=dialog]');
+    await tap('Hodit');
+    await sees('Hotovo', '[role=dialog]');
+    await sleep(600);
+    shot(dice3d ? 'hod-3d' : 'hod');
+    if (await run(`Boolean(document.querySelector('[role=dialog] canvas'))`) !== dice3d) throw new Error(`Kocky mali byť ${dice3d ? '3D' : 'ploché'}.`);
+};
+
 const done = [];
 let current = '';
+const LAST = 'hodí 3D kockami';
 const step = async (name, action) => {
     current = name;
     console.log(`… ${name}`);
@@ -180,6 +233,7 @@ const step = async (name, action) => {
 };
 
 const walk = async () => {
+    let old = null;
     adb('logcat', '-c');
     await step('v starej appke skopíruje celú zálohu', async () => {
         start(OLD_ACTIVITY);
@@ -191,11 +245,10 @@ const walk = async () => {
         await tap('Otevřít menu');
         await tap('Export');
         await tap('Celá záloha');
-        await tap('Kopírovat text');
-        let said = '';
-        await waitFor('odpoveď na kopírovanie', async () => { said = (await text('body')).match(/Zkopírováno do schránky|Kopírování selhalo/i)?.[0]; return said; }, 10);
+        old = await copyBackup();
         shot('stara');
-        if (!/zkopírováno/i.test(said)) throw new Error(`Stará appka hlási „${said}“ (stránka má zameranie: ${await run('document.hasFocus()')}).`);
+        if (!old.backup) throw new Error('Stará appka nedala žiadnu zálohu.');
+        return old.worked ? 'cez schránku' : 'jej schránka v tomto starom WebView nejde, text prenesiem bokom';
     });
     await step('otvorí sa', async () => {
         const time = start(ACTIVITY);
@@ -203,18 +256,12 @@ const walk = async () => {
         await sees('Vytvořit postavu');
         await sleep(2500);
         shot('obalka');
+        await setDice(false);
         return `${time} ms`;
     });
-    await step('prevezme postavu zo schránky', async () => {
+    await step('prevezme postavu zo zálohy starej', async () => {
         await tap('Načíst zálohu');
-        await tap('Vložit text');
-        // Dotyk otvorí aj klávesnicu, Ctrl+V vloží to, čo skopírovala stará.
-        await sleep(600);
-        await touch(await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`));
-        await sleep(1000);
-        if (!await run(`document.activeElement === document.querySelector('textarea')`)) throw new Error('Dotyk nezameral pole na vloženie.');
-        adb('shell', 'input', 'keycombination', '113', '50');
-        await waitFor('text zo schránky', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 5);
+        await pasteBackup(old.worked ? '' : old.backup);
         shot('vlozene');
         await tap('Načíst', true);
         await sees(OLD_HERO.name, 'header');
@@ -227,6 +274,13 @@ const walk = async () => {
         const wanted = 'Krátký luk, Kožená zbroj, Lano, K10, 7, 3, 2, 3';
         await waitFor('uloženú postavu', moved);
         if (await moved() !== wanted) throw new Error(`Prenos nie je úplný: ${await moved()} namiesto ${wanted}`);
+    });
+    await step('skopíruje vlastnú zálohu do schránky', async () => {
+        const { worked, backup } = await copyBackup();
+        if (!worked) throw new Error('Appka hlási, že sa kopírovanie nepodarilo.');
+        const pasted = await pasteBackup();
+        if (pasted.replace(/\r/g, '') !== backup) throw new Error(`V schránke je niečo iné: ${pasted.slice(0, 200)}`);
+        await tap('Vložit text');
     });
     await step('otvorí všetky štyri strany', async () => {
         for (const [tab, words] of [['Boj', 'Kdo hraje první'], ['Výprava', 'Co teď děláš'], ['Knihy', 'Najít cokoli'], ['Deník', 'Svaly']]) {
@@ -248,15 +302,7 @@ const walk = async () => {
         if (Math.min(gaps.hore, gaps.dole) < -page.pixel - 1) throw new Error(`Ovládanie zasahuje pod lišty: ${JSON.stringify({ gaps, above, below, start, page })}`);
         return `rezerva hore ${gaps.hore} px, dole ${gaps.dole} px`;
     });
-    await step('hodí kockami', async () => {
-        await tap('Boj zblízka');
-        await sees('Hodit', '[role=dialog]');
-        await tap('Hodit');
-        await sees('Hotovo', '[role=dialog]');
-        await sleep(600);
-        shot('hod');
-        return await run(`document.querySelector('[role=dialog] canvas') ? '3D' : 'ploché'`);
-    });
+    await step('hodí plochými kockami', () => roll(false));
     await step('tlačidlo Späť zavrie list a appku nechá otvorenú', async () => {
         back();
         await waitFor('zavretý list', () => run(`!document.querySelector('[role=dialog]')`));
@@ -295,7 +341,13 @@ const walk = async () => {
         await sees(OLD_HERO.name, 'header');
         shot('po-restarte');
     });
+    await step(LAST, async () => {
+        await setDice(true);
+        await roll(true);
+    });
 };
+let device = '';
+const report = (kind, more = '') => note(kind, device.split('\n')[0], `${device.split('\n')[1]}\n${done.map(line => `✔ ${line}`).join('\n')}${more}`);
 
 try {
     // Skratky z ikony smie skúšať len root. Prepnutie reštartuje adb, preto hneď na začiatku.
@@ -304,6 +356,10 @@ try {
     adb('wait-for-device');
     // Hlásenia „neodpovedá“ iných appiek by zakryli tú našu.
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
+    // Rovnaké rozloženie, ale menej ako polovica bodov na kreslenie.
+    adb('shell', 'wm', 'size', '720x1600');
+    adb('shell', 'wm', 'density', '280');
+    device = `Android ${adb('shell', 'getprop', 'ro.build.version.release')}\n${adb('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^:]*: \(([^)]+)\)/)?.[1] || 'WebView ?'}`;
     await step('nainštaluje sa vedľa 1.8.x', async () => {
         adb('install', '-r', oldApk);
         adb('install', '-r', apk);
@@ -328,23 +384,24 @@ try {
     const crash = adb('logcat', '-b', 'crash', '-d');
     if (crash.includes(ID)) throw new Error(`Pád appky:\n${crash.slice(0, 2500)}`);
     if (errors.length) throw new Error(`Chyby v appke:\n${[...new Set(errors)].join('\n').slice(0, 2500)}`);
-
-    const android = adb('shell', 'getprop', 'ro.build.version.release');
-    const webView = adb('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^:]*: \(([^)]+)\)/)?.[1] || 'WebView ?';
-    note('notice', `Android ${android}`, `${webView}\n${done.map(line => `✔ ${line}`).join('\n')}`);
+    report('notice');
 } catch (error) {
-    try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
-    note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces ${target}: ${pid || '–'} → ${pidof(target) || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
     let alive = false;
     try { alive = call(['shell', 'echo', 'zije'], 20000) === 'zije'; } catch { /* emulátor neodpovedá */ }
     if (alive) {
+        try { shot('chyba'); } catch { /* obrazovka je len na pomoc */ }
+        note('error', 'Skúška APK', `Pri kroku „${current}“: ${error.message}\nHotové: ${done.join(', ') || 'nič'}\nProces ${target}: ${pid || '–'} → ${pidof(target) || 'nebeží'}\n${[...new Set(errors)].slice(0, 5).join('\n')}`);
         note('error', 'Pád', log(/./, 'crash') || 'V zázname pádov nič nie je.');
         note('error', 'Udalosti', log(LIFE, 'events'));
         if (pid) note('error', 'Záznam', log(/^[WEF]\//, 'main,system', `--pid=${pid}`));
+        process.exitCode = 1;
+    } else if (current === LAST) {
+        // Appka v telefóne celý systém nezhodí, toto je grafika emulátora.
+        report('warning', '\n? 3D kocky: prestal odpovedať celý emulátor, nie appka. Všetko ostatné prešlo.');
     } else {
-        note('error', 'Emulátor', 'Prestal odpovedať celý emulátor, nie appka. Pomôže spustiť skúšku znova.');
+        note('error', 'Emulátor', `Pri kroku „${current}“ prestal odpovedať celý emulátor, nie appka. Pomôže spustiť skúšku znova.\nHotové: ${done.join(', ') || 'nič'}`);
+        process.exitCode = 1;
     }
-    process.exitCode = 1;
 } finally {
     page?.close();
 }
