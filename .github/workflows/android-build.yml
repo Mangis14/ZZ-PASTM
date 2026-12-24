@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [34, 36]
+        api-level: [34, 35, 36]
 
     steps:
       - name: Checkout

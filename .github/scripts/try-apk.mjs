@@ -34,6 +34,7 @@ const errors = [];
 let page = null;
 let target = ID;
 let pid = '';
+let top = 0;
 const pidof = (id = ID) => { try { return adb('shell', 'pidof', id); } catch { return ''; } };
 
 const connect = (address, errors) => new Promise((resolve, reject) => {
@@ -79,7 +80,11 @@ const attach = async (id = ID) => {
             const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
             const found = pages.find(({ type, url }) => type === 'page' && /^https?:\/\/localhost/.test(url));
             // Chyby starej appky nás už nezaujímajú.
-            if (found) { page = await connect(found.webSocketDebuggerUrl, id === ID ? errors : []); return; }
+            if (found) {
+                page = await connect(found.webSocketDebuggerUrl, id === ID ? errors : []);
+                top = webViewTop(id) || 0;
+                return;
+            }
         } catch { /* appka ešte štartuje */ }
         await sleep(1000);
     }
@@ -100,7 +105,12 @@ const waitFor = async (what, check, seconds = 20) => {
     throw new Error(`Nedočkal som sa: ${what}. Na obrazovke: ${(await text('body')).slice(0, 500)}`);
 };
 const sees = (words, selector = 'body') => waitFor(`„${words}“`, async () => (await text(selector)).includes(words));
-/* Ťukne prstom do stredu tlačidla; keď ich je viac, do najvrchnejšieho. */
+/* Naozajstný dotyk cez systém: keby appku niečo prekrývalo, skončil by tam. */
+const touch = async ({ x, y }) => {
+    adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y + top)));
+    await sleep(600);
+};
+/* Nájde tlačidlo, počká, kým dobehne animácia, a ťukne doň. Z viacerých berie najvrchnejšie. */
 const tap = async (label, exact = false) => {
     const place = `(() => {
         const name = ${JSON.stringify(label)};
@@ -111,15 +121,15 @@ const tap = async (label, exact = false) => {
         node.scrollIntoView({ block: 'center' });
         const box = node.getBoundingClientRect();
         const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-        return node.contains(document.elementFromPoint(spot.x, spot.y)) ? spot : null;
+        return node.contains(document.elementFromPoint(spot.x, spot.y)) ? { x: spot.x * devicePixelRatio, y: spot.y * devicePixelRatio } : null;
     })()`;
     let spot = null;
-    await waitFor(`tlačidlo „${label}“`, async () => { spot = await run(place); return spot; });
-    await sleep(250);
-    spot = await run(place) || spot;
-    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [spot] });
-    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await sleep(600);
+    await waitFor(`tlačidlo „${label}“`, async () => {
+        const before = spot;
+        spot = await run(place);
+        return spot && before && Math.hypot(spot.x - before.x, spot.y - before.y) < 1;
+    });
+    await touch(spot);
 };
 
 const shots = 'shots';
@@ -136,8 +146,8 @@ const start = (activity, ...args) => {
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 
 /* Kde na displeji leží WebView: súčet posunov v strome okien. */
-const webViewTop = () => {
-    const views = adb('shell', 'dumpsys', 'activity', ACTIVITY).split('\n')
+const webViewTop = (id) => {
+    const views = adb('shell', 'dumpsys', 'activity', id === ID ? ACTIVITY : OLD_ACTIVITY).split('\n')
         .map(line => line.match(/^(\s*)([\w.$]+)\{\w+ \S+ \S+ -?\d+,(-?\d+)--?\d+,-?\d+/)).filter(Boolean)
         .map(([, space, name, top]) => ({ depth: space.length, name, top: Number(top) }));
     const at = views.findIndex(({ name }) => name.endsWith('WebView'));
@@ -182,8 +192,10 @@ const walk = async () => {
         await tap('Export');
         await tap('Celá záloha');
         await tap('Kopírovat text');
-        await sees('Zkopírováno');
+        let said = '';
+        await waitFor('odpoveď na kopírovanie', async () => { said = (await text('body')).match(/Zkopírováno do schránky|Kopírování selhalo/i)?.[0]; return said; }, 10);
         shot('stara');
+        if (!/zkopírováno/i.test(said)) throw new Error(`Stará appka hlási „${said}“ (stránka má zameranie: ${await run('document.hasFocus()')}).`);
     });
     await step('otvorí sa', async () => {
         const time = start(ACTIVITY);
@@ -196,11 +208,11 @@ const walk = async () => {
     await step('prevezme postavu zo schránky', async () => {
         await tap('Načíst zálohu');
         await tap('Vložit text');
-        // Naozajstný dotyk otvorí aj klávesnicu, Ctrl+V vloží to, čo skopírovala stará.
-        const field = await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`);
-        adb('shell', 'input', 'tap', String(Math.round(field.x)), String(Math.round(field.y + (webViewTop() || 0))));
-        await sleep(1500);
-        await run(`document.querySelector('textarea').focus()`);
+        // Dotyk otvorí aj klávesnicu, Ctrl+V vloží to, čo skopírovala stará.
+        await sleep(600);
+        await touch(await run(`(() => { const box = document.querySelector('textarea').getBoundingClientRect(); return { x: (box.x + box.width / 2) * devicePixelRatio, y: (box.y + box.height / 2) * devicePixelRatio }; })()`));
+        await sleep(1000);
+        if (!await run(`document.activeElement === document.querySelector('textarea')`)) throw new Error('Dotyk nezameral pole na vloženie.');
         adb('shell', 'input', 'keycombination', '113', '50');
         await waitFor('text zo schránky', () => run(`document.querySelector('textarea').value.includes(${JSON.stringify(OLD_HERO.name)})`), 5);
         shot('vlozene');
@@ -225,7 +237,7 @@ const walk = async () => {
         }
     });
     await step('nič nie je pod lištami systému', async () => {
-        const [above, below, start] = [bar('statusBars'), bar('navigationBars'), webViewTop()];
+        const [above, below, start] = [bar('statusBars'), bar('navigationBars'), webViewTop(ID)];
         if (!above || !below || start === null) return 'nezmerané';
         const page = await run(`(() => {
             const edges = (where, side) => [...document.querySelectorAll(where + ' button')].filter(node => node.offsetParent !== null).map(node => node.getBoundingClientRect()[side] * devicePixelRatio);
