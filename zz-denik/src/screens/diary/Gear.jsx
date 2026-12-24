@@ -14,7 +14,10 @@ import { SKILLS } from '../../rules/attributes.js';
 import { tap } from '../../native/haptics.js';
 import { Button, Empty, Meter, SearchField, cx } from '../../ui/kit.jsx';
 import { EmptySlot, WeaponCard, WearPips } from '../../parts/WeaponCard.jsx';
-import { Armor, ArrowUpRight, Backpack, Helmet, Plus, Shield, ShoppingBag } from '../../ui/icons.jsx';
+import { SeenSign } from '../../parts/SeenPick.jsx';
+import { partSeen } from '../../party/privacy.js';
+import { useMyDoc } from '../../hooks/useCompanions.js';
+import { Armor, ArrowUpRight, Backpack, Gift, Helmet, Lock, Plus, Shield, ShoppingBag } from '../../ui/icons.jsx';
 
 const WORN = [
     { slot: 'armor', label: 'Zbroj', icon: Armor },
@@ -32,6 +35,7 @@ const Worn = ({ slot, label, icon: Icon, item }) => {
             className={cx('press relative flex min-h-[104px] min-w-0 flex-col items-center justify-center gap-1 px-1.5 py-2 text-center', empty ? 'hair-frame text-fl-text-muted' : 'cut-block-alt bg-fl-paper')}
         >
             <Icon size={27} className={empty ? 'opacity-55' : 'text-fl-primary'} />
+            {!empty && <SeenSign item={item} className="absolute right-2 top-2" />}
             <b className="line-clamp-2 w-full text-[14px] leading-[1.1]">{empty ? label : item.name}</b>
             {empty ? <span className="text-[13px] leading-none">prázdné</span> : (
                 <>
@@ -59,7 +63,7 @@ const PackRow = ({ item, equippable }) => {
             <button type="button" onClick={() => { tap(); openLayer('item', { target: { slot: 'inventory', itemId: item.id } }); }} className="press flex min-h-[48px] min-w-0 flex-1 items-center gap-2.5 py-1.5 text-left">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-fl-paper font-display text-[17px] font-semibold leading-none text-fl-text-muted cut-block-alt" title="Zátěž">{WEIGHT_MARK[item.weight] ?? formatQty(item.weight)}</span>
                 <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[16px] font-bold leading-tight">{item.name}{qty > 1 && <span className="ml-1.5 font-display text-[17px] font-semibold text-fl-primary">{qty}×</span>}</span>
+                    <span className="block truncate text-[16px] font-bold leading-tight">{item.name}{qty > 1 && <span className="ml-1.5 font-display text-[17px] font-semibold text-fl-primary">{qty}×</span>}<SeenSign item={item} className="ml-1.5" /></span>
                     {line && <span className={cx('block truncate text-[13.5px] leading-tight', damaged ? 'text-fl-blood' : 'text-fl-text-muted')}>{line}</span>}
                 </span>
             </button>
@@ -94,6 +98,7 @@ const Gear = () => {
     const pack = (char.inventory || []).filter(item => !isEmptyItem(item));
     const shown = searchItems(pack, query, item => [{ text: item.name, weight: 1 }, { text: item.notes, weight: 0.4 }, { text: item.properties, weight: 0.4 }]);
     const packWeight = pack.reduce((sum, item) => sum + stackWeight(item), 0);
+    const withParty = Boolean(useMyDoc());
 
     return (
         <div className="space-y-5">
@@ -113,7 +118,7 @@ const Gear = () => {
             <div>
                 <div className="mb-1 flex items-center gap-2">
                     <Backpack size={20} className="text-fl-primary" />
-                    <h3 className="min-w-0 flex-1 font-display text-[23px] font-semibold leading-none">Batoh</h3>
+                    <h3 className="min-w-0 flex-1 font-display text-[23px] font-semibold leading-none">Batoh<SeenSign seen={partSeen(char, 'pack')} size={18} className="ml-2" /></h3>
                     <span className="text-[14px] font-bold text-fl-text-muted">{pack.length} {pack.length === 1 ? 'věc' : pack.length < 5 && pack.length > 0 ? 'věci' : 'věcí'} · {formatQty(packWeight)}</span>
                 </div>
                 {pack.length > 9 && <SearchField value={query} onChange={setQuery} placeholder="Hledat v batohu" className="mb-1" />}
@@ -125,6 +130,12 @@ const Gear = () => {
                     <Button kind="ink" icon={Plus} className="flex-1" onClick={() => openLayer('picker', {})}>Přidat věc</Button>
                     <Button kind="paper" icon={ShoppingBag} className="flex-1" onClick={() => navigate('zbozi')}>Do obchodu</Button>
                 </div>
+                {withParty && (
+                    <div className="mt-2 flex gap-2">
+                        <Button kind="paper" icon={Gift} className="flex-1" onClick={() => openLayer('give')}>Podat</Button>
+                        <Button kind="paper" icon={Lock} className="flex-1" onClick={() => openLayer('privacy')}>Skrýt věci</Button>
+                    </div>
+                )}
             </div>
         </div>
     );

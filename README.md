@@ -2,7 +2,7 @@
 
 Mobilný a webový denník postavy pre stolovú RPG hru Forbidden Lands / Zapovězené země.
 
-> Aktuálna verzia je `2.0.0`. **[Stiahnuť APK pre Android](https://github.com/Mangis14/ZZ-PASTM/releases/latest)**
+> Aktuálna verzia je `2.1.0`. **[Stiahnuť APK pre Android](https://github.com/Mangis14/ZZ-PASTM/releases/latest)**
 
 ## Inštalácia
 
@@ -18,6 +18,7 @@ Ak stará hlási „Kopírování selhalo“, daj v nej radšej Zdieľať / Odes
 
 ## Čo denník vie
 
+- **Družina:** spoločná karta pre hráčov aj Vypravěče – deň, počasie, úkoly, truhla, tvrz a kronika naživo na všetkých zariadeniach. Každý si vyberie, čo o jeho postave a batohu vidia ostatní. Naša skupina Korunní svědci je pripravená aj s dátumom a príbehom.
 - **Hody:** ťuknutie na dovednosť, zbraň alebo činnosť pripraví celý hod aj s talentmi, výbavou a zraneniami, ukáže šancu na úspech a zapíše následky. Kocky sú 3D.
 - **Boj:** iniciatíva, dlhé a krátke akcie, útok, krytie, úhyb, prijatý zásah so zbrojou, zlomenie a kritické zranenia.
 - **Výprava:** štvrtiny dňa, počasie, terén, svetlo, jedlo, voda a spánok, pochod, hliadka, tábor, zber, lov, rybolov, chlad, jedy a choroby.
@@ -27,7 +28,7 @@ Ak stará hlási „Kopírování selhalo“, daj v nej radšej Zdieľať / Odes
 - **Knihy:** tovar s nákupom, talenty, kúzla, pravidlá, kronika a počasie. Hľadanie nájde čokoľvek aj s preklepom a bez diakritiky.
 - **Krok späť** pri každej zmene, viac postáv, zálohy, svetlá a tmavá téma.
 
-Všetko funguje bez internetu a postavy ostávajú v telefóne.
+Všetko funguje bez internetu a postavy ostávajú v telefóne. Družina potrebuje vlastný server; ako ho zadarmo nasadiť na Cloudflare, je v [README appky](zz-denik/README.md#nasadenie-zadarmo).
 
 ## Podľa akých pravidiel
 
@@ -35,7 +36,7 @@ Najprv domáce pravidlá skupiny, potom jej talenty, kúzla a tovar, až nakonie
 
 ## Štruktúra repozitára
 
-- [`zz-denik/`](zz-denik/) – appka: web, Android a iOS. Ako ju spustiť, zostaviť a vydať, je v [jej README](zz-denik/README.md).
+- [`zz-denik/`](zz-denik/) – appka: web, Android, iOS a server družiny. Ako ju spustiť, zostaviť a vydať, je v [jej README](zz-denik/README.md).
 - [`zz-denik/CHANGELOG.md`](zz-denik/CHANGELOG.md) – prehľad zmien.
 - [`References/`](References/) – domáce pravidlá, talenty, kúzla, tovar, bohovia a kritické zranenia.
 - `FL_1.8.x.apk` – staré verzie appky.

@@ -32,11 +32,16 @@ const identity = (value) => value;
 
 export const useStore = (store, selector = identity, isEqual = shallowEqual) => {
     const last = useRef(null);
+    /* Ten istý stav a ten istý výber dajú tú istú odpoveď: výber, ktorý skladá
+       vnorený objekt, by inak React prekresľoval donekonečna. */
     const read = () => {
-        const next = selector(store.get());
-        if (last.current && isEqual(last.current.value, next)) return last.current.value;
-        last.current = { value: next };
-        return next;
+        const state = store.get();
+        const { current } = last;
+        if (current?.state === state && current.selector === selector) return current.value;
+        const next = selector(state);
+        const value = current && isEqual(current.value, next) ? current.value : next;
+        last.current = { state, selector, value };
+        return value;
     };
     return useSyncExternalStore(store.subscribe, read, read);
 };

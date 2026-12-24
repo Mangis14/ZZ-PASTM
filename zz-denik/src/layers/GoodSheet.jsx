@@ -6,8 +6,9 @@ import { backpackCounts, canAfford, countInBackpack, detailTexts, hasCraftMateri
 import { getManyThingsWpCost } from '../goods/manyThings.js';
 import { addItem, buyAndEquip, buyGoods } from '../state/actions/gear.js';
 import { spendWillpower } from '../state/actions/vitals.js';
-import { useChar } from '../state/characters.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { addToCart, useCart } from '../state/goods.js';
+import { isActive, myself, useParty } from '../state/party.js';
 import { openLayer } from '../state/ui.js';
 import { planCraft } from '../utils/crafting.js';
 import { craftTime, willPrice } from '../utils/format.js';
@@ -29,6 +30,7 @@ export const Mark = ({ ok }) => (ok
 
 const Recipe = ({ item, onCraft }) => {
     const char = useChar();
+    const played = useHasChar();
     const { allItems } = useCatalog();
     const plan = useMemo(() => planCraft({ char, recipe: item, catalog: allItems, quantity: 1 }), [char, item, allItems]);
     const noTalent = plan.reasons.some(reason => reason.startsWith('Chybí talent') || reason.startsWith('Talent '));
@@ -38,9 +40,9 @@ const Recipe = ({ item, onCraft }) => {
         <section>
             <div className="flex items-center gap-2">
                 <h3 className="min-w-0 flex-1 font-display text-[23px] font-semibold leading-none">Recept</h3>
-                <Button kind="paper" size="sm" icon={Hammer} onClick={onCraft}>Vyrobit</Button>
+                {played && <Button kind="paper" size="sm" icon={Hammer} onClick={onCraft}>Vyrobit</Button>}
             </div>
-            <ul className="mt-1.5 space-y-1 text-[15.5px] leading-snug">
+            {!played ? <p className="mt-1 text-[15.5px] leading-snug">{[talents, ...plan.components.map(component => component.raw)].filter(Boolean).join(', ')}</p> : <ul className="mt-1.5 space-y-1 text-[15.5px] leading-snug">
                 {talents && <li className="flex gap-2"><Mark ok={!noTalent || Boolean(plan.craftsman)} />{talents}{!noTalent ? plan.talent.name && ` (máš ${toRoman(plan.talent.rank)})` : plan.craftsman && ` (vyrobí ${plan.craftsman.forms[0]} z tvrze)`}</li>}
                 {plan.components.map(component => (
                     <li key={component.index} className="flex gap-2">
@@ -48,7 +50,7 @@ const Recipe = ({ item, onCraft }) => {
                         <span>{component.raw}{!component.manual && component.have > 0 && <span className="text-fl-text-muted">, máš {component.have}</span>}</span>
                     </li>
                 ))}
-            </ul>
+            </ul>}
             <Hint className="mt-1.5"><RuleText>{[!isBlank(item.Čas) && (item.Čas.includes('/') ? capital(craftTime(item.Čas)) : `Trvá: ${item.Čas}`), tools.length > 0 && `Potřebuješ: ${tools.join(', ')}`].filter(Boolean).join('. ')}</RuleText></Hint>
         </section>
     );
@@ -58,10 +60,12 @@ const PLACE_LABEL = { equip: 'Hned nasadit', use: 'Do zásob', pack: 'Do batohu'
 
 const GoodSheet = ({ item, onClose }) => {
     const char = useChar();
+    const played = useHasChar();
+    const { party, lead } = useParty(state => ({ party: isActive(state), lead: Boolean(myself(state)?.dm) }));
     const inCart = useCart(lines => lines.find(line => line.item === item)?.qty || 0);
     const service = item.Category === 'Služby';
     const effect = goodsEffect(item);
-    const places = service ? [] : isEquippableCatalogItem(item) ? ['equip', 'pack'] : effect ? (effect.raw ? ['pack', 'use'] : ['use', 'pack']) : [];
+    const places = service || !played ? [] : isEquippableCatalogItem(item) ? ['equip', 'pack'] : effect ? (effect.raw ? ['pack', 'use'] : ['use', 'pack']) : [];
     const [place, setPlace] = useState(places[0] || 'pack');
     const purse = moneyToCopper(char.money);
     const info = priceInfo(item);
@@ -81,6 +85,8 @@ const GoodSheet = ({ item, onClose }) => {
         addItem(itemFromCatalog(item));
         close();
     };
+    // Korisť vzniká rovno z cenníka: Vypravěč ju dá postave alebo do truhly.
+    const hand = (close) => close(() => openLayer('loot', { item }));
     const verb = service ? 'Zaplatit' : place === 'equip' ? 'Koupit a nasadit' : 'Koupit';
 
     return (
@@ -93,7 +99,7 @@ const GoodSheet = ({ item, onClose }) => {
                     <h2 className="font-display text-[29px] font-semibold leading-[1.02]">{item.Předmět}</h2>
                 </>
             )}
-            footer={(close) => (
+            footer={!played ? party && !service && ((close) => <Button kind="ember" size="lg" icon={Gift} className="w-full" onClick={() => hand(close)}>Dát družině</Button>) : (close) => (
                 <div className="space-y-2">
                     {info ? (
                         <Button kind="ember" size="lg" className="w-full" disabled={!affordable} feel="medium" onClick={() => take(true, close)}>
@@ -104,7 +110,8 @@ const GoodSheet = ({ item, onClose }) => {
                     )}
                     <div className="flex flex-wrap gap-2">
                         {info && <Button kind="paper" icon={ShoppingCart} className="flex-1" onClick={() => addToCart(item)}>Do košíku{inCart > 0 && ` (${inCart})`}</Button>}
-                        {info && !service && <Button kind="paper" icon={Gift} className="flex-1" onClick={() => take(false, close)}>Už ho mám</Button>}
+                        {info && !service && <Button kind="paper" icon={Backpack} className="flex-1" onClick={() => take(false, close)}>Už ho mám</Button>}
+                        {party && lead && !service && <Button kind="paper" icon={Gift} className="flex-1" onClick={() => hand(close)}>Dát družině</Button>}
                     </div>
                 </div>
             )}
@@ -113,7 +120,7 @@ const GoodSheet = ({ item, onClose }) => {
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <Price price={item.price} size="lg" />
-                        <span className="text-[14.5px] font-bold text-fl-text-muted">v měšci {formatCoins(purse)}</span>
+                        {played && <span className="text-[14.5px] font-bold text-fl-text-muted">v měšci {formatCoins(purse)}</span>}
                     </div>
                     {tiles.length > 0 && (
                         <dl className="grid grid-cols-3 gap-1.5">

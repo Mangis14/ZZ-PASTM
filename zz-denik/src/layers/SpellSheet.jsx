@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { canLearnSpell, isPowerWord, isRitual, learningBonus, schoolRank } from '../rules/magic.js';
 import { toRoman } from '../rules/talentBonuses.js';
 import { useSpellText } from '../hooks/useSpellText.js';
-import { useChar } from '../state/characters.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { forgetSpell, learnSpell } from '../state/actions/learn.js';
 import { openRoll } from '../state/actions/rolls.js';
 import { openLayer, toast } from '../state/ui.js';
@@ -20,6 +20,7 @@ const SpellSheet = ({ spell: given, onClose }) => {
     const current = useSpellText();
     const spell = useMemo(() => current(given), [current, given]);
     const char = useChar();
+    const played = useHasChar();
     const [teacher, setTeacher] = useState(false);
     const owned = (char.spells || []).some(item => item.id === spell.id);
     const check = canLearnSpell(char, spell);
@@ -50,7 +51,7 @@ const SpellSheet = ({ spell: given, onClose }) => {
                     <div className="min-w-0"><h2 className="font-display text-[28px] font-semibold leading-none">{spell.name}</h2><p className="mt-1 text-[14.5px] font-bold leading-snug text-fl-will">{spell.school}{isPowerWord(spell) ? ' · kouzelné slůvko' : isRitual(spell) ? ' · rituál' : ''}</p></div>
                 </div>
             }
-            footer={(close) => (owned ? (
+            footer={played && ((close) => (owned ? (
                 <div className="flex flex-wrap gap-2">
                     <Button kind="paper" size="lg" icon={Trash2} aria-label="Zapomenout kouzlo" className="!px-4" onClick={async () => { if (await confirmAction({ title: `Zapomenout ${spell.name}?`, message: 'Kouzlo zmizí z deníku a uvolní místo.', confirmLabel: 'Zapomenout', danger: true })) close(() => forgetSpell(spell.id)); }} />
                     <Button kind="ember" size="lg" icon={Flame} className="flex-1" onClick={() => close(() => openLayer('cast', { spell }))}>Seslat</Button>
@@ -60,7 +61,7 @@ const SpellSheet = ({ spell: given, onClose }) => {
                     <Button kind="paper" size="lg" className="flex-1 whitespace-nowrap !px-3" onClick={() => close(() => learnSpell(spell))}>Zapsat rovnou</Button>
                     <Button kind="ember" size="lg" icon={Dices} className="flex-[1.35] !px-3" disabled={!check.ok} onClick={() => study(close)}>Učit se hodem</Button>
                 </div>
-            ))}
+            )))}
         >
             <div className="mt-1 flex items-center gap-3.5 bg-[#432c69] p-3 text-[#c7b2ee] cut-block [--circle-core:#432c69]">
                 <SpellCircle name={spell.name} school={spell.school} className="h-[142px] w-[142px] shrink-0"><span className="font-display text-[36px] font-bold leading-none text-[#f9f5ff]">{toRoman(Number(spell.rank) || 1)}</span></SpellCircle>
@@ -71,7 +72,7 @@ const SpellSheet = ({ spell: given, onClose }) => {
                 </dl>
             </div>
             <div className="mt-3 whitespace-pre-line text-[16.5px] leading-relaxed prose-book"><RuleText>{spell.description}</RuleText></div>
-            {!owned && (
+            {played && !owned && (
                 <div className="mt-4 border-t border-fl-border pt-2">
                     {check.ok ? (
                         <>

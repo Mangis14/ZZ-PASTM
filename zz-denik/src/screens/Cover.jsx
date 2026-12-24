@@ -4,7 +4,7 @@ import { navigate, openLayer } from '../state/ui.js';
 import { createBlank } from '../layers/CharactersSheet.jsx';
 import { EMBLEM } from '../ui/emblem.js';
 import { Button } from '../ui/kit.jsx';
-import { PenLine, Upload } from '../ui/icons.jsx';
+import { PenLine, Upload, Users } from '../ui/icons.jsx';
 
 const Cover = () => (
     <>
@@ -23,6 +23,7 @@ const Cover = () => (
                     <Button kind="onDark" className="flex-1" onClick={createBlank}>Prázdný list</Button>
                     <Button kind="onDark" icon={Upload} className="flex-1" onClick={() => navigate('characters')}>Načíst zálohu</Button>
                 </div>
+                <Button kind="onDark" icon={Users} className="w-full" onClick={() => navigate('party')}>Hrajeme v družině</Button>
             </div>
         </div>
     </>

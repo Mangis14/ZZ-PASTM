@@ -15,11 +15,20 @@ const read = () => {
 let store = null;
 const open = () => { store ||= createStore(read()); return store; };
 
-const write = (patch) => {
+/* Družina na serveri: zmenu pošle ostatným, alebo ju odmietne (vráti false). */
+let share = null;
+export const shareWeather = (listener) => { share = listener; };
+
+const keep = (patch) => {
     const next = open().set(state => ({ ...state, ...patch }));
     try {
         localStorage.setItem(KEY, JSON.stringify(next));
     } catch { /* bez miesta platí do zatvorenia */ }
+};
+const write = (patch) => {
+    if (share?.(patch) === false) return false;
+    keep(patch);
+    return true;
 };
 
 export const readWeather = () => open().get();
@@ -33,10 +42,16 @@ export const setWeather = (weatherRoll, weatherDuration) => write({ weatherRoll,
 export const rollWeather = () => {
     const weatherRoll = rollD66();
     const weatherDuration = rollD6();
-    write({ weatherRoll, weatherDuration });
+    if (!write({ weatherRoll, weatherDuration })) return null;
     const now = weatherNow(readWeather());
     logEvent('time', `Počasí: ${now.sky.toLocaleLowerCase('cs')}, ${now.wind.toLocaleLowerCase('cs')}, ${now.temperature.c} °C`);
     return { roll: weatherRoll, duration: weatherDuration };
 };
 /* Ďalší čtvrtden: počasiu ubudne čas. Nové si hodí hráč, keď staré doznie. */
-export const tickWeather = (quarterDayIndex) => write({ quarterDayIndex, weatherDuration: Math.max(0, (Number(readWeather().weatherDuration) || 0) - 1) });
+export const tickWeather = (quarterDayIndex) => keep({ quarterDayIndex, weatherDuration: Math.max(0, (Number(readWeather().weatherDuration) || 0) - 1) });
+/* Počasie družiny, tak ako prišlo zo servera. */
+export const adoptWeather = ({ quarter, season, year, weatherRoll = null, weatherDuration = 0 }) => {
+    const now = readWeather();
+    const next = { quarterDayIndex: Number(quarter) || 0, season: season || now.season, year: year || now.year, weatherRoll, weatherDuration };
+    if (Object.keys(next).some(key => next[key] !== now[key])) keep(next);
+};

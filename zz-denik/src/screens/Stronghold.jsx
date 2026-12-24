@@ -7,6 +7,7 @@ import {
 } from '../rules/stronghold.js';
 import { weatherNow } from '../rules/weather.js';
 import { useChar, useCharacters } from '../state/characters.js';
+import { useParty } from '../state/party.js';
 import {
     adoptStronghold, carriedMaterials, clearFlaw, clearSite, comeHome, cutWood, endTrouble, eventHappened, execute, foundStronghold, leaveHome, moveTreasury, raiseSite, repairLeak, unload
 } from '../state/actions/stronghold.js';
@@ -19,6 +20,7 @@ import { formatCoins, moneyToCopper, shortCoins } from '../utils/money.js';
 import { getTalentRank } from '../utils/talents.js';
 import BookHead from '../parts/BookHead.jsx';
 import { HerdRow, HirelingRow, WorkRow } from '../parts/HoldRows.jsx';
+import Keep from './party/Keep.jsx';
 import BuildingSign from '../ui/BuildingSign.jsx';
 import CastleScene from '../ui/CastleScene.jsx';
 import RuleText from '../ui/RuleText.jsx';
@@ -292,6 +294,17 @@ const Home = ({ hold, char, scene }) => {
     );
 };
 
+/* Bez postavy: spoločná tvrz tak, ako ju vidí Vypravěč na karte družiny. */
+const Guest = ({ scene: { season, weather, still } }) => {
+    const common = useParty(({ on, shared }) => on && shared.hold?.name !== undefined);
+    return (
+        <div className="mx-auto max-w-2xl">
+            <BookHead title="Tvrz" />
+            {common ? <Keep season={season} weather={weather} still={still} /> : <Empty icon={Castle} title="Tvrz zakládá postava">Až ji někdo z hráčů založí a nasdílí družině, uvidíš ji tady.</Empty>}
+        </div>
+    );
+};
+
 const Stronghold = () => {
     const char = useChar();
     const covered = useUi(state => state.layers.length > 0);
@@ -300,6 +313,7 @@ const Stronghold = () => {
     const now = weatherNow(weather, quarter);
     const hold = strongholdOf(char);
     const scene = { day: Number(char.day) || 1, quarter, season: now.part.season, weather: now, still: covered };
+    if (!char.id) return <Guest scene={scene} />;
     return hold ? <Home hold={hold} char={char} scene={scene} /> : <Founding scene={scene} />;
 };
 

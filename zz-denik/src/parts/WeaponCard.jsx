@@ -12,6 +12,7 @@ import { parseGearValue } from '../utils/items.js';
 import { tap } from '../native/haptics.js';
 import { cx } from '../ui/kit.jsx';
 import { rangeText, traitsText } from './CatalogStats.js';
+import { SeenSign } from './SeenPick.jsx';
 import { AlertTriangle, Bow, Fist, Plus, Shield, Swords } from '../ui/icons.jsx';
 
 const diceFor = (char, request) => poolOf(char, request, { round: char.combat || {} }).power;
@@ -61,6 +62,7 @@ export const WeaponCard = ({ char, index }) => {
                     <span className="flex items-center gap-2">
                         <b className="truncate font-display text-[21px] font-semibold leading-none">{weapon.name}</b>
                         <WearPips value={weapon.bonus} max={weapon.bonusMax} className="text-fl-primary" />
+                        {index !== null && <SeenSign item={weapon} />}
                     </span>
                     <span className="mt-1 block text-[14px] leading-[1.15] text-fl-text-muted">{stats}</span>
                 </span>

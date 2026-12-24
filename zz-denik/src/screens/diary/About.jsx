@@ -7,9 +7,12 @@ import { reputationFrom } from '../../rules/stronghold.js';
 import { GODS } from '../../data/gods.js';
 import { KINS, PROFESSIONS } from '../../data/creation.js';
 import GodSign from '../../ui/GodSign.jsx';
+import { useMyDoc } from '../../hooks/useCompanions.js';
+import { openLayer } from '../../state/ui.js';
+import { useSaid } from '../../parts/SeenPick.jsx';
 import { tap } from '../../native/haptics.js';
-import { Button, Field, Hint, Segmented, Stepper, cx } from '../../ui/kit.jsx';
-import { Crown, Dice5 } from '../../ui/icons.jsx';
+import { Button, Field, Hint, RowButton, Segmented, Stepper, cx } from '../../ui/kit.jsx';
+import { Crown, Dice5, Lock } from '../../ui/icons.jsx';
 
 const rollReputation = (reputation) => openRoll({
     kind: 'skill', title: 'Reputace', base: reputation, level: 0, canPush: false, noTools: true,
@@ -23,6 +26,9 @@ const About = () => {
     const reputation = Number(char.reputation) || 0;
     const fromHold = reputationFrom(char);
     const session = char.session || {};
+    const withParty = Boolean(useMyDoc());
+    const secret = useSaid('darkSecret');
+    const bonds = useSaid('relationships');
     return (
         <div className="space-y-4">
             <Field label="Jméno" value={char.name} onChange={value => setField('name', value)} placeholder="Jak ti říkají?" inputClass="!font-display !text-[25px] !font-semibold" />
@@ -64,14 +70,15 @@ const About = () => {
             </div>
 
             <Field label="Hrdost" multiline value={char.pride} onChange={value => setField('pride', value)} placeholder="Na co jsi hrdý?" hint={session.prideErased ? 'Zklamala tě. Na konci sezení se smaže a příští odehraješ bez ní.' : session.prideGap ? 'Minule tě zklamala. V tomhle sezení jsi bez ní, novou si zvol, až skončí.' : session.prideUsed ? 'V tomhle sezení už použitá.' : 'Jednou za sezení přidá po nepovedeném hodu k12.'} />
-            <Field label="Temné tajemství" multiline value={char.darkSecret} onChange={value => setField('darkSecret', value)} placeholder="Co nesmí nikdo vědět?" hint="Když ti zkomplikuje život, máš na konci sezení zkušenost navíc." />
+            <Field label={`Temné tajemství${secret && ` (${secret})`}`} multiline value={char.darkSecret} onChange={value => setField('darkSecret', value)} placeholder="Co nesmí nikdo vědět?" hint="Když ti zkomplikuje život, máš na konci sezení zkušenost navíc." />
             <Field label="Vzhled" multiline value={char.appearance} onChange={value => setField('appearance', value)} placeholder="Jak vypadáš na první pohled?" />
             <div>
-                <span className="mb-1 block text-[13px] font-bold leading-tight text-fl-primary">Vztahy k družině</span>
+                <span className="mb-1 block text-[13px] font-bold leading-tight text-fl-primary">Vztahy k družině{bonds && ` (${bonds})`}</span>
                 {relationships.map((relation, index) => (
                     <Field key={index} value={relation} aria-label={`Vztah ${index + 1}`} placeholder={index === 0 ? 'Jméno a co o něm víš' : '…'} onChange={value => setField('relationships', relationships.map((entry, position) => (position === index ? value : entry)))} />
                 ))}
             </div>
+            {withParty && <RowButton icon={Lock} title="Co o mně vidí ostatní" text="Věci, mince, tajemství i poznámky" onClick={() => openLayer('privacy')} />}
             <Hint>Rodový talent se k rodu doplní sám.</Hint>
         </div>
     );

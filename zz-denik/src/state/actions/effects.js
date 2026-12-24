@@ -1,5 +1,6 @@
 /* Dočasné účinky a veci z batohu, ktoré sa dajú rovno použiť. */
 import { effectLabel, applyGoodsEffect } from '../../goods/effects.js';
+import { seenLike } from '../../party/privacy.js';
 import { addEffect, effectsOf, effectsSpentBy, effectTime, lightOf, LIGHTS, removeEffect, tickEffects } from '../../rules/effects.js';
 import { drinkPotion, potionOf } from '../../rules/potions.js';
 import { dieSides } from '../../rules/rest.js';
@@ -62,7 +63,7 @@ export const drink = (itemId) => {
     const item = inPack(getChar(), itemId);
     const potion = potionOf(item);
     if (!potion) return null;
-    const result = drinkPotion(spendOne(getChar(), itemId), potion);
+    const result = drinkPotion(spendOne(getChar(), itemId), { ...potion, ...seenLike(item) });
     updateChar(result.char, { label: item.name });
     logEvent('gear', `${item.name}: ${result.lines.join(', ')}`);
     spendFightAction('useItem', { label: item.name });
@@ -71,12 +72,13 @@ export const drink = (itemId) => {
 
 /* Jed na zbrani vydrží do zásahu, najdlhšie čtvrtden (str. 111). */
 export const coatWeapon = (itemId, weaponIndex) => {
-    const venom = venomOf(inPack(getChar(), itemId));
+    const item = inPack(getChar(), itemId);
+    const venom = venomOf(item);
     const weapon = getChar().weapons?.[weaponIndex];
     if (!venom || isEmptyItem(weapon)) return;
     updateChar(char => addEffect(spendOne(char, itemId), {
         kind: 'venom', name: `${venom.label}: ${weapon.name}`, note: `Účinnost ${venom.potency}, spotřebuje se zásahem`,
-        poison: { type: venom.type, potency: venom.potency }, weapon: weapon.id
+        poison: { type: venom.type, potency: venom.potency }, weapon: weapon.id, ...seenLike(item, weapon)
     }), { label: venom.label });
     logEvent('gear', `${venom.label} na zbrani ${weapon.name}`);
     if (!venom.quick) spendFightAction('coat', { speed: 'slow', label: 'Natření jedu' });
@@ -93,7 +95,9 @@ export const drinkAntidote = (itemId, afflictionId) => {
 /* Svetlo: sviečka zhorí, lampa chce olej, pochodeň kocku zdroja. */
 export const lightUp = (itemId = null) => {
     const char = getChar();
-    const light = itemId ? lightOf(inPack(char, itemId)) : LIGHTS.torch;
+    const item = itemId ? inPack(char, itemId) : null;
+    const light = itemId ? lightOf(item) : LIGHTS.torch;
+    if (!light) return;
     if (light.supply && !dieSides(char.consumables?.[light.supply])) {
         toast('Pochodně došly.', 'error');
         return;
@@ -104,7 +108,7 @@ export const lightUp = (itemId = null) => {
         return;
     }
     const next = fuel ? spendOne(char, fuel) : char;
-    updateChar(addEffect(next, { kind: 'light', name: light.name, unit: light.unit, note: `Svítí ${light.range}`, ...(light.supply ? { supply: light.supply } : {}) }), { label: light.name });
+    updateChar(addEffect(next, { kind: 'light', name: light.name, unit: light.unit, note: `Svítí ${light.range}`, ...(light.supply ? { supply: light.supply } : {}), ...seenLike(item) }), { label: light.name });
     logEvent('supply', `Svítí ${light.name.toLocaleLowerCase('cs')}`);
     toast(`${light.name} svítí ${light.range}.`);
 };

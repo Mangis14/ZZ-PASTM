@@ -75,6 +75,24 @@ export const createInjury = (entry, random) => {
     };
 };
 
+/* Zapísané zranenie slovami: čo to je, čo spôsobuje a ako dlho ešte. */
+export const describeInjury = (injury) => {
+    const dying = injury.lethal === true ? !injury.treated : injury.lethal === 'Ano';
+    const days = Number(injury.remainingDays);
+    const hasDays = injury.remainingDays !== null && injury.remainingDays !== undefined && Number.isFinite(days);
+    // Staršie zápisy majú názov aj následok v jednej vete.
+    const [title, ...effect] = String(injury.injury || injury.description || 'Kritické zranění').split(/:\s+/);
+    const time = dying ? `Smrtelné: ${injury.healingTime || 'zbývá málo času'}`
+        : injury.permanent ? 'Trvalé'
+            : hasDays ? `Hojí se ještě ${formatDuration(days)}`
+                : injury.healingTime || 'Bez trvalých následků';
+    return {
+        title, dying, hasDays,
+        note: [...effect.map(text => text.toLocaleLowerCase('cs')), injury.note].filter(Boolean).join('. '),
+        time: `${time}${injury.cared && !dying ? ' · v péči' : ''}`
+    };
+};
+
 /* Zranenie bez trvania a bez smrti („Omráčený“) sa nemusí zapisovať. */
 export const isWorthRecording = (entry) => Boolean(entry) && (isLethal(entry) || entry.heal !== '-' );
 

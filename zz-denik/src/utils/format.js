@@ -17,6 +17,7 @@ export const RAW_FOOD = ['surovina', 'suroviny', 'surovin'];
 export const DICE = ['kostka', 'kostky', 'kostek'];
 export const DAYS = ['den', 'dny', 'dní'];
 export const WEEKS = ['týden', 'týdny', 'týdnů'];
+export const INJURIES = ['kritické zranění', 'kritická zranění', 'kritických zranění'];
 /* Popiska pod číslom: tri tvary, alebo jeden pre všetky počty. */
 export const unitFor = (count, label) => (Array.isArray(label) ? plural(count, label) : label);
 /* Čas z tabuľky Zboží: trvanie („dva dny“), alebo tempo („1–12/čtvrtden“;

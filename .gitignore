@@ -24,6 +24,10 @@ android/app/build/
 ios/App/build/
 ios/App/App/public/
 
+# Cloudflare (miestna databáza a nastavenia)
+.wrangler/
+.dev.vars
+
 # Local env
 .env
 .env*.local

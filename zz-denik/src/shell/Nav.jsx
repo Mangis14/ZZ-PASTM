@@ -1,11 +1,12 @@
 /* Navigácia: atramentový pás dole, na širokej obrazovke zvislý panel.
    V strede je vosková pečať – kocky sú vždy na jeden dotyk. */
 import React, { useLayoutEffect, useRef } from 'react';
-import { navigate, openLayer, rootOf, useUi } from '../state/ui.js';
+import { navigate, openLayer, rootOf } from '../state/ui.js';
 import { useChar } from '../state/characters.js';
+import { useView } from '../state/home.js';
 import { tap } from '../native/haptics.js';
 import { cx } from '../ui/kit.jsx';
-import { BookOpen, Compass, Scroll, Swords } from '../ui/icons.jsx';
+import { Backpack, BookOpen, Compass, Scroll, Swords, Users } from '../ui/icons.jsx';
 
 const ITEMS = [
     { id: 'sheet', label: 'Deník', icon: Scroll },
@@ -13,6 +14,14 @@ const ITEMS = [
     { id: 'dice', label: 'Kostky' },
     { id: 'journey', label: 'Výprava', icon: Compass },
     { id: 'books', label: 'Knihy', icon: BookOpen }
+];
+/* Bez postavy (Vypravěč, nováčik): družina, obchod, knihy a na konci pravidlá. */
+const WITHOUT_CHAR = [
+    { id: 'party', label: 'Družina', icon: Users },
+    { id: 'zbozi', label: 'Zboží', icon: Backpack },
+    ITEMS[2],
+    ITEMS[4],
+    { id: 'rules', label: 'Pravidla', icon: Scroll }
 ];
 
 const Seal = ({ size }) => (
@@ -28,7 +37,10 @@ const Seal = ({ size }) => (
 );
 
 const Nav = () => {
-    const root = useUi(state => rootOf(state.view));
+    const view = useView();
+    const empty = useChar(char => !char.id);
+    const items = empty ? WITHOUT_CHAR : ITEMS;
+    const here = items.some(({ id }) => id === view) ? view : rootOf(view);
     const fighting = useChar(char => Boolean(char.combat?.active));
     const bar = useRef(null);
 
@@ -54,8 +66,8 @@ const Nav = () => {
         <nav aria-label="Hlavní" className="fl-bottom-nav fixed inset-x-0 bottom-0 z-40 md:inset-y-0 md:right-auto md:w-[calc(var(--app-rail-width)+var(--safe-left))]">
             <div ref={bar} className="nav-cut relative bg-fl-nav text-fl-nav-ink md:h-full md:pl-[var(--safe-left)]">
                 <div className="mx-auto flex h-[62px] max-w-lg items-stretch px-1 md:h-full md:flex-col md:justify-center md:gap-3 md:px-0 low:md:gap-0">
-                    {ITEMS.map(({ id, label, icon: Icon }) => {
-                        const active = id === root;
+                    {items.map(({ id, label, icon: Icon }) => {
+                        const active = id === here;
                         if (id === 'dice') {
                             return (
                                 <button key={id} type="button" onClick={() => select(id)} aria-label="Hodit kostkami" className="press relative flex w-[84px] shrink-0 items-start justify-center md:my-2 md:w-full md:items-center low:md:my-1">

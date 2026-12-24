@@ -4,7 +4,7 @@ import { talentUpgrade } from '../rules/advancement.js';
 import { toRoman } from '../rules/talentBonuses.js';
 import { KIN_TALENTS } from '../data/kin_talents.js';
 import { schoolForTalent } from '../data/magic_talents.js';
-import { useChar } from '../state/characters.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { definitionOf, forgetTalent, learnTalent, lowerTalent } from '../state/actions/learn.js';
 import { browseRecipes } from '../state/goods.js';
 import { navigate, toast } from '../state/ui.js';
@@ -20,6 +20,7 @@ import { Hammer, Sparkles } from '../ui/icons.jsx';
 
 const TalentSheet = ({ id, use = false, action = null, talent: given = null, onClose }) => {
     const char = useChar();
+    const played = useHasChar();
     const { talents } = useCatalog();
     const owned = (char.talents || []).find(item => item.id === id);
     const definition = [...(talents?.profession || []), ...(talents?.general || [])].find(item => item.id === id) || definitionOf(given || owned || { id });
@@ -46,11 +47,11 @@ const TalentSheet = ({ id, use = false, action = null, talent: given = null, onC
             label={definition.name}
             header={
                 <div className="flex items-center gap-3">
-                    <span className="flex h-[54px] w-[54px] shrink-0 items-center justify-center bg-fl-nav font-display text-[31px] font-bold leading-none text-[#e7b25c] cut-block dark:bg-fl-paper">{rank ? toRoman(rank) : '–'}</span>
+                    {played && <span className="flex h-[54px] w-[54px] shrink-0 items-center justify-center bg-fl-nav font-display text-[31px] font-bold leading-none text-[#e7b25c] cut-block dark:bg-fl-paper">{rank ? toRoman(rank) : '–'}</span>}
                     <div className="min-w-0"><h2 className="font-display text-[28px] font-semibold leading-none">{definition.name}</h2><p className="mt-1 text-[14.5px] font-bold leading-snug text-fl-primary">{kind}</p></div>
                 </div>
             }
-            footer={using ? undefined : (close) => (
+            footer={using || !played ? undefined : (close) => (
                 <div className="flex flex-wrap gap-2">
                     {actions.length > 0 && <Button kind="ember" size="lg" icon={Sparkles} className="flex-1" onClick={() => setUsing(true)}>Použít</Button>}
                     {recipes && <Button kind="ember" size="lg" icon={Hammer} className="flex-1" onClick={() => close(() => { browseRecipes(recipes); navigate('zbozi'); })}>Co vyrobím</Button>}
@@ -81,8 +82,8 @@ const TalentSheet = ({ id, use = false, action = null, talent: given = null, onC
                     </ol>
                     {owned && paysAfterHit(owned) && <Hint className="mt-2 font-bold">Účinek zásahu ti deník nabídne sám, hned jak se trefíš.</Hint>}
                     {upgrade.available && !kin && <Hint className="mt-2">Podmínka pro {toRoman(upgrade.next)}. stupeň: {upgrade.condition}</Hint>}
-                    {upgrade.magic && upgrade.available && <Switch checked={teacher} onChange={setTeacher} label="Mám učitele nebo knihu" hint="Bez nich stojí magický talent trojnásobek." />}
-                    {!kin && (
+                    {played && upgrade.magic && upgrade.available && <Switch checked={teacher} onChange={setTeacher} label="Mám učitele nebo knihu" hint="Bez nich stojí magický talent trojnásobek." />}
+                    {played && !kin && (
                         <div className="mt-3 flex flex-wrap gap-2">
                             {upgrade.available && <Button size="sm" kind="paper" onClick={() => { if (learnTalent(definition)) afterLearn(); }}>{rank ? 'Zvýšit zdarma' : 'Zapsat zdarma'}</Button>}
                             {rank > 1 && <Button size="sm" kind="paper" onClick={() => lowerTalent(definition.id)}>Snížit stupeň</Button>}

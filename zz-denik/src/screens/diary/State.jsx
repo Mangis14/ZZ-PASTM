@@ -2,7 +2,7 @@
 import React from 'react';
 import { ATTRIBUTE_BY_ID, CONDITIONS } from '../../rules/attributes.js';
 import { afflictionsOf, POISONS } from '../../rules/hazards.js';
-import { formatDuration } from '../../rules/criticals.js';
+import { describeInjury } from '../../rules/criticals.js';
 import { effectsOf, effectText, effectTime } from '../../rules/effects.js';
 import { potionOf } from '../../rules/potions.js';
 import { useChar } from '../../state/characters.js';
@@ -185,21 +185,13 @@ export const Injuries = () => {
         <ul className="space-y-2">
             {injuries.map((injury, index) => {
                 const id = injury.id ?? index;
-                const dying = injury.lethal === true ? !injury.treated : injury.lethal === 'Ano';
-                const days = Number(injury.remainingDays);
-                // Staršie zápisy majú názov aj následok v jednej vete.
-                const [title, ...effect] = String(injury.injury || injury.description || 'Kritické zranění').split(/:\s+/);
-                const note = [...effect.map(text => text.toLocaleLowerCase('cs')), injury.note].filter(Boolean).join('. ');
-                const hasDays = injury.remainingDays !== null && injury.remainingDays !== undefined && Number.isFinite(days);
+                const { title, note, time, dying, hasDays } = describeInjury(injury);
                 return (
                     <li key={id} className={cx('relative p-3 pr-11 cut-block-alt', dying ? 'bg-[#8f2416] text-[#fbeee0]' : 'bg-fl-paper')}>
                         <p className="flex items-center gap-2 font-display text-[21px] font-semibold leading-tight">{dying && <Skull size={20} className="animate-ember" />}{title}</p>
                         {note && <p className="mt-0.5 text-[14.5px] leading-snug opacity-85"><RuleText>{note}</RuleText></p>}
                         {injury.needsCare && !injury.cared && !injury.permanent && <p className="mt-0.5 text-[14.5px] font-bold leading-snug text-fl-blood">Bez péče zůstane navždy.</p>}
-                        <p className="mt-1 text-[14px] font-bold leading-snug">
-                            {dying ? `Smrtelné: ${injury.healingTime || 'zbývá málo času'}` : injury.permanent ? 'Trvalé' : hasDays ? `Hojí se ještě ${formatDuration(days)}` : injury.healingTime || 'Bez trvalých následků'}
-                            {injury.cared && !dying && ' · v péči'}
-                        </p>
+                        <p className="mt-1 text-[14px] font-bold leading-snug">{time}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                             {dying && (
                                 <Button size="sm" kind="onDark" icon={HeartPulse} onClick={() => openRoll({

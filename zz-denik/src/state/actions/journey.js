@@ -14,6 +14,7 @@ import { adjustSupply } from '../../utils/resources.js';
 import { buzz } from '../../native/haptics.js';
 import { getChar, updateChar } from '../characters.js';
 import { logEvent } from '../chronicle.js';
+import { sharesParty } from '../party.js';
 import { openLayer, toast } from '../ui.js';
 import { readWeather } from '../weather.js';
 import { resistCold } from './hazards.js';
@@ -22,11 +23,16 @@ import { lameMount } from './mounts.js';
 import { openRoll } from './rolls.js';
 import { adjustAttribute, adjustRawFood, toggleCondition } from './vitals.js';
 import { setOut } from './stronghold.js';
+import { changeWorld } from './party.js';
 import { nextQuarter, restForQuarter } from './time.js';
 
 const HEXES = ['hex', 'hexy', 'hexů'];
 
-export const setJourney = (patch) => updateChar(char => ({ ...char, journey: { ...char.journey, ...patch } }), { merge: 'journey' });
+/* Terén má družina spoločný, v sedle sedí každý sám. */
+export const setJourney = (patch) => {
+    if (patch.terrain && sharesParty() && !changeWorld({ terrain: patch.terrain })) return;
+    updateChar(char => ({ ...char, journey: { ...char.journey, ...patch } }), { merge: 'journey' });
+};
 
 const setQuarter = (patch, label) => updateChar(char => ({ ...char, quarter: { ...createQuarter(), ...char.quarter, ...patch } }), { label });
 
@@ -200,7 +206,11 @@ const sleepRough = () => openRoll({
 }, {
     onResolve: (successes) => resistCold({
         title: 'Noc bez ohně',
-        then: () => { if (successes > 0) restForQuarter({ sleep: true }); else nextQuarter(); }
+        then: () => {
+            if (successes > 0) restForQuarter({ sleep: true });
+            else if (sharesParty()) toast('Tuhle noc se nevyspíš.', 'info');
+            else nextQuarter();
+        }
     })
 });
 
@@ -278,7 +288,8 @@ export const startActivity = once((id) => {
 
 /* Koniec čtvrtdňa. Činnosti, ktoré sú vďaka talentu odpočinkom, rovno uzdravia. */
 const turnQuarter = once(() => {
-    if (getChar().quarter?.restful) restForQuarter({ sleep: false });
+    // V družine sa odpočinok odohrá sám, keď sa čas posunie.
+    if (getChar().quarter?.restful && !sharesParty()) restForQuarter({ sleep: false });
     else nextQuarter();
 });
 export const finishQuarter = () => turnQuarter();

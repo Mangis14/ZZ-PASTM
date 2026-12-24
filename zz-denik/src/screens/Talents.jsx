@@ -5,7 +5,7 @@ import { KIN_TALENTS } from '../data/kin_talents.js';
 import { MAGIC_TALENTS } from '../data/magic_talents.js';
 import { PROFESSION_BY_ID } from '../data/creation.js';
 import { toRoman } from '../rules/talentBonuses.js';
-import { useChar } from '../state/characters.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { openLayer } from '../state/ui.js';
 import { searchItems } from '../utils/search.js';
 import { tap } from '../native/haptics.js';
@@ -23,12 +23,12 @@ const fields = (talent) => [
     { text: (talent.ranks || []).map(rank => rank.description).join(' ') || talent.description, weight: 0.3 }
 ];
 
-const Row = ({ talent, rank, query }) => {
+const Row = ({ talent, rank, query, played }) => {
     const levels = talent.ranks?.length || 1;
     return (
         <li className="border-t border-fl-border/45 first:border-0">
             <button type="button" onClick={() => { tap(); openLayer('talent', { id: talent.id, talent }); }} className="press flex min-h-[62px] w-full items-center gap-3 py-2 text-left">
-                <span className={cx('flex h-11 w-11 shrink-0 items-center justify-center font-display text-[22px] font-bold leading-none', rank ? 'bg-fl-nav text-[#e7b25c] cut-block dark:bg-fl-paper' : 'hair-frame text-fl-text-muted')}>{rank ? toRoman(rank) : ''}</span>
+                {played && <span className={cx('flex h-11 w-11 shrink-0 items-center justify-center font-display text-[22px] font-bold leading-none', rank ? 'bg-fl-nav text-[#e7b25c] cut-block dark:bg-fl-paper' : 'hair-frame text-fl-text-muted')}>{rank ? toRoman(rank) : ''}</span>}
                 <span className="min-w-0 flex-1">
                     <b className="block text-[17px] leading-tight"><Highlight text={talent.name} query={query} /></b>
                     <span className="line-clamp-2 text-[14px] leading-snug text-fl-text-muted"><RuleText>{text(talent)}</RuleText></span>
@@ -46,6 +46,7 @@ const Row = ({ talent, rank, query }) => {
 const Talents = () => {
     const { talents, isReady } = useCatalog();
     const char = useChar(state => ({ talents: state.talents, profession: state.profession, kin: state.kin }));
+    const played = useHasChar();
     const [shown, setShown] = useState('all');
     const [text_, setText] = useState('');
     const query = useDeferredValue(text_.trim());
@@ -77,7 +78,7 @@ const Talents = () => {
                 <SearchField value={text_} onChange={setText} placeholder="Název, povolání, co umí…" />
                 <div className="scrollbar-hide -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5" data-no-drag>
                     <Chip active={shown === 'all'} onClick={() => setShown('all')}>Všechny</Chip>
-                    <Chip active={shown === 'mine'} onClick={() => setShown('mine')}>Moje ({ranks.size})</Chip>
+                    {played && <Chip active={shown === 'mine'} onClick={() => setShown('mine')}>Moje ({ranks.size})</Chip>}
                     <Chip active={shown === 'profession'} onClick={() => setShown('profession')}>Povolání</Chip>
                     <Chip active={shown === 'general'} onClick={() => setShown('general')}>Obecné</Chip>
                     <Chip active={shown === 'kin'} onClick={() => setShown('kin')}>Rodové</Chip>
@@ -88,7 +89,7 @@ const Talents = () => {
                 <section key={`${group.id}-${group.title}`} className="mt-4 first:mt-0">
                     <h2 className="flex items-baseline gap-2 font-display text-[25px] font-semibold leading-tight">{group.title}{group.own && <span className="font-sans text-[14px] font-bold text-fl-primary">tvoje povolání</span>}</h2>
                     <div className="hair-line mb-1" aria-hidden="true" />
-                    <ul>{group.list.map(talent => <Row key={talent.id} talent={talent} rank={ranks.get(talent.id) || 0} query={query} />)}</ul>
+                    <ul>{group.list.map(talent => <Row key={talent.id} talent={talent} rank={ranks.get(talent.id) || 0} query={query} played={played} />)}</ul>
                 </section>
             ))}
             {isReady && visible.length === 0 && (

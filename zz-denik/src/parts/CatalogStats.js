@@ -32,3 +32,5 @@ export const itemStats = (item) => {
     if (item.rating) return `${item.kind === 'shield' ? 'bonus' : 'zbroj'} ${withMax(item.rating, item.ratingMax)}`;
     return item.properties || item.notes || '';
 };
+/* Čísla a poznámka na jeden riadok; obyčajná vec má v číslach rovno poznámku. */
+export const itemLine = (item) => [...new Set([itemStats(item), item.notes].filter(Boolean))].join(' · ');

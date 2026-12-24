@@ -6,6 +6,9 @@ import { smallKinWeaponIssue } from '../rules/kinRules.js';
 import { usableOf } from '../rules/usable.js';
 import { sayMaterial } from '../utils/crafting.js';
 import { useCatalog } from '../context/CatalogContext.jsx';
+import { useMyDoc } from '../hooks/useCompanions.js';
+import { partSeen, seenOf } from '../party/privacy.js';
+import { setSeen } from '../state/actions/privacy.js';
 import { useChar } from '../state/characters.js';
 import { lightUp, useSupplies } from '../state/actions/effects.js';
 import { openLayer } from '../state/ui.js';
@@ -14,10 +17,11 @@ import { ATTACK_TYPES, isEmptyItem, isEquippable, ITEM_KINDS, kindForCatalogItem
 import { itemQty } from '../utils/items.js';
 import { formatCoins, priceToCopper } from '../utils/money.js';
 import ItemFields, { GearValue, sayWeight } from '../parts/ItemFields.jsx';
+import { SeenPick } from '../parts/SeenPick.jsx';
 import { WearPips } from '../parts/WeaponCard.jsx';
 import Sheet from '../ui/Sheet.jsx';
 import { Button, Hint, RowButton, Stepper, Switch, cx } from '../ui/kit.jsx';
-import { AlertTriangle, Armor, ArrowUpRight, Backpack, BookOpen, Bow, Hammer, Helmet, Package, PenLine, Shield, Sword, Trash2 } from '../ui/icons.jsx';
+import { AlertTriangle, Armor, ArrowUpRight, Backpack, BookOpen, Bow, Gift, Hammer, Helmet, Package, PenLine, Shield, Sword, Trash2 } from '../ui/icons.jsx';
 
 const KIND_ICON = { weapon: Sword, armor: Armor, helmet: Helmet, shield: Shield, gear: Package };
 const attackLabel = (id) => ATTACK_TYPES.find(type => type.id === id)?.label.toLocaleLowerCase('cs') || id;
@@ -32,6 +36,7 @@ const ItemSheet = ({ target, equip = false, edit = false, onClose }) => {
     const missing = !item || (isEmptyItem(item) && !editing);
     const inPack = target.slot === 'inventory';
     const [material, setMaterial] = useState(null); // null = použiť, keď ju nesiem
+    const withParty = Boolean(useMyDoc());
     const source = item ? allItems.find(entry => (item.catalogId && entry.id === item.catalogId) || entry.Předmět === item.name?.trim()) : null;
     const sourceKind = source ? kindForCatalogItem(source) : 'gear';
     const wearable = item && (isEquippable(item) || sourceKind !== 'gear');
@@ -154,6 +159,14 @@ const ItemSheet = ({ target, equip = false, edit = false, onClose }) => {
                         </div>
                     )}
                     {inPack && maxStackFor(item.weight) > 1 && qty >= maxStackFor(item.weight) && <Hint>Víc se na jedno místo nevejde, další kusy přidej zvlášť.</Hint>}
+                    {withParty && (
+                        <div className="mt-3 border-t border-fl-border/60 pt-2.5">
+                            <p className="mb-1.5 text-[13px] font-bold leading-none text-fl-primary">Kdo to vidí</p>
+                            <SeenPick value={seenOf(item)} onChange={seen => setSeen(target, seen)} />
+                            {inPack && partSeen(char, 'pack') !== 'all' && <Hint className="mt-1.5">Celý batoh máš skrytý, takže ho {partSeen(char, 'pack') === 'dm' ? 'vidí nanejvýš Vypravěč' : 'nevidí nikdo'}.</Hint>}
+                            <RowButton icon={Gift} title="Podat někomu" text="Spoluhráči nebo do společné truhly" className="mt-1" onClick={() => close(() => openLayer('give', { itemId: item.id }))} />
+                        </div>
+                    )}
                 </>
             ))}
         </Sheet>

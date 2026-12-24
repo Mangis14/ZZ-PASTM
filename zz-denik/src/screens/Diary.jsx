@@ -1,9 +1,11 @@
 /* Denník: hore to, čo sa mení každú chvíľu, dole záložky so všetkým ostatným. */
 import React, { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react';
+import { dayTitle } from '../rules/calendar.js';
 import { QUARTERS } from '../rules/rest.js';
 import { isCaster } from '../rules/magic.js';
 import { reputationOf } from '../rules/stronghold.js';
 import { useChar } from '../state/characters.js';
+import { useCalendar } from '../state/home.js';
 import { openLayout, REGISTERS, setRegister, useLayout } from '../state/layout.js';
 import { openLayer } from '../state/ui.js';
 import { tap } from '../native/haptics.js';
@@ -28,22 +30,23 @@ const ICON = { gear: Backpack, supplies: Package, talents: Star, spells: Wand2, 
 
 const StatusRow = ({ editing, setEditing }) => {
     const { day, timeOfDay, reputation, god } = useChar(char => ({ day: char.day, timeOfDay: char.timeOfDay, reputation: reputationOf(char), god: char.god }));
+    const calendar = useCalendar();
     const QuarterIcon = QUARTER_ICON[timeOfDay] || Sunrise;
     return (
         <div className="mb-2 flex items-center gap-1">
             <button type="button" onClick={() => { tap(); openLayer('rest'); }} className="press flex min-h-[44px] min-w-0 items-center gap-2 pr-3 text-left">
                 <QuarterIcon size={23} className="shrink-0 text-fl-primary" />
-                <span className="truncate font-display text-[21px] font-semibold leading-none">Den {day}, {QUARTERS[timeOfDay]?.when}</span>
+                <span className="truncate font-display text-[21px] font-semibold leading-none">{dayTitle(day, calendar)}<span className={cx(calendar && 'max-[429px]:hidden')}>, {QUARTERS[timeOfDay]?.when}</span></span>
             </button>
             <span className="flex-1" />
             {(reputation > 0 || god) && (
-                <button type="button" onClick={() => { tap(); setRegister('about'); document.getElementById('registers')?.scrollIntoView({ behavior: 'smooth' }); }} aria-label={`Reputace ${reputation}${god ? `, bůh ${god}` : ''}`} className="press flex min-h-[44px] items-center gap-1.5 px-2">
+                <button type="button" onClick={() => { tap(); setRegister('about'); document.getElementById('registers')?.scrollIntoView({ behavior: 'smooth' }); }} aria-label={`Reputace ${reputation}${god ? `, bůh ${god}` : ''}`} className="press flex min-h-[44px] shrink-0 items-center gap-1.5 px-2">
                     {god && <GodSign god={god} size={27} className="text-fl-surface opacity-80" />}
                     {reputation > 0 && <><Crown size={18} className="text-fl-primary" /><b className="font-display text-[20px] font-semibold leading-none">{reputation}</b></>}
                 </button>
             )}
-            <button type="button" aria-pressed={editing} onClick={() => { tap(); setEditing(value => !value); }} className={cx('press flex min-h-[44px] items-center gap-1.5 px-2.5 text-[14.5px] font-bold', editing ? 'bg-fl-primary text-white cut-block' : 'text-fl-text-muted')}>
-                {editing ? <Check size={17} /> : <PenLine size={17} />}{editing ? 'Hotovo' : 'Upravit'}
+            <button type="button" aria-pressed={editing} onClick={() => { tap(); setEditing(value => !value); }} className={cx('press flex min-h-[44px] shrink-0 items-center gap-1.5 px-2.5 text-[14.5px] font-bold', editing ? 'bg-fl-primary text-white cut-block' : 'text-fl-text-muted')}>
+                {editing ? <Check size={17} /> : <PenLine size={17} />}<span className="max-[374px]:sr-only">{editing ? 'Hotovo' : 'Upravit'}</span>
             </button>
         </div>
     );

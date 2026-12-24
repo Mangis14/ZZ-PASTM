@@ -4,6 +4,8 @@ import { playPage } from '../ui/sound.js';
 import { reducedMotion } from '../utils/motion.js';
 
 export const PAGES = ['sheet', 'fight', 'journey', 'books'];
+/* Poradie listov v denníku: karta družiny leží pred postavou. */
+const ORDER = ['party', ...PAGES];
 const PAGE_OF = { stronghold: 'books', zbozi: 'books', talents: 'books', spells: 'books', weather: 'books', rules: 'books', chronicle: 'books', characters: 'books', settings: 'books' };
 export const rootOf = (view) => PAGE_OF[view] || view;
 
@@ -23,7 +25,7 @@ export const navigate = (view, { instant = false } = {}) => {
         window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
         return;
     }
-    const order = (name) => PAGES.indexOf(rootOf(name)) * 2 + (rootOf(name) === name ? 0 : 1);
+    const order = (name) => ORDER.indexOf(rootOf(name)) * 2 + (rootOf(name) === name ? 0 : 1);
     const turn = order(view) < order(current) ? 'back' : 'next';
     document.documentElement.dataset.turn = instant ? 'none' : turn;
     if (!instant) playPage();

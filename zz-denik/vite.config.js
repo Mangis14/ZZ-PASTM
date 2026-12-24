@@ -29,9 +29,9 @@ export default defineConfig({
   },
   server: {
     host: true, // Toto umožní prístup z mobilu cez sieť
-    // Len pre `npm run dev:api` (VITE_CATALOG_API) s bežiacim `npm run backend:dev`.
+    // Server družiny (`npm run dev:server`), alebo katalóg (`npm run backend:dev` s `npm run dev:api`).
     proxy: {
-      '/api': 'http://localhost:8787'
+      '/api': { target: 'http://127.0.0.1:8787', ws: true }
     }
   }
 })

@@ -6,8 +6,9 @@ import { useShortcuts } from './hooks/useShortcuts.js';
 import { useKeepAwake } from './native/keepAwake.js';
 import { onAppBackground, registerBackHandler } from './native/platform.js';
 import { flushSave, useCharacters } from './state/characters.js';
+import { currentView, homeView, useView } from './state/home.js';
 import { useSettings } from './state/settings.js';
-import { getUi, navigate, rootOf, useUi } from './state/ui.js';
+import { navigate, rootOf } from './state/ui.js';
 import Cover from './screens/Cover.jsx';
 import Diary from './screens/Diary.jsx';
 import Header from './shell/Header.jsx';
@@ -18,6 +19,7 @@ import ToastHost from './shell/ToastHost.jsx';
 import { primeAudio } from './ui/sound.js';
 
 const LOADERS = {
+    party: () => import('./screens/Party.jsx'),
     fight: () => import('./screens/Fight.jsx'),
     journey: () => import('./screens/Journey.jsx'),
     books: () => import('./screens/Books.jsx'),
@@ -33,23 +35,26 @@ const LOADERS = {
 };
 const SCREENS = { sheet: Diary, ...Object.fromEntries(Object.entries(LOADERS).map(([view, load]) => [view, lazy(load)])) };
 
-/* Späť: z knihy na policu, z inej stránky do denníka, z denníka von. */
+/* Späť: z knihy na policu, z inej stránky domov (do denníka, Vypravěč ku karte
+   družiny), z domu von. */
 const goBack = () => {
-    const { view } = getUi();
-    if (view === 'sheet') return false;
-    navigate(rootOf(view) === view ? 'sheet' : rootOf(view));
+    const view = currentView();
+    const home = homeView();
+    if (view === home) return false;
+    navigate(rootOf(view) === view ? home : rootOf(view));
     return true;
 };
 
 const App = () => {
-    const view = useUi(state => state.view);
+    const view = useView();
     const empty = useCharacters(state => state.loaded && !state.char.id && Object.keys(state.saved).length === 0);
     const keepAwake = useSettings(settings => settings.keepAwake);
     const Screen = SCREENS[view] || Diary;
     const covered = empty && view === 'sheet';
+    const watching = ['fight', 'journey', 'party'].includes(view);
 
     useShortcuts();
-    useKeepAwake(keepAwake && (view === 'fight' || view === 'journey'));
+    useKeepAwake(keepAwake && watching);
     useEffect(() => registerBackHandler(goBack), []);
     useEffect(() => onAppBackground(flushSave), []);
     useEffect(() => {

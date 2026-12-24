@@ -2,9 +2,11 @@
    stalo – udalosť po udalosti aj s kockou, ktorá ju priniesla. */
 import React, { useEffect, useRef, useState } from 'react';
 import { HIRELING_BY_ID } from '../data/stronghold.js';
+import { daySpan } from '../rules/calendar.js';
 import { WEEK, countOf, hiredOf, homeThatWeek, payroll, stands, strongholdOf, weeksDue } from '../rules/stronghold.js';
 import { useChar } from '../state/characters.js';
 import { endWeek, maintain, seasonNow, wageFunds } from '../state/actions/stronghold.js';
+import { useCalendar } from '../state/home.js';
 import { openLayer } from '../state/ui.js';
 import { WEEKS, counted, plural } from '../utils/format.js';
 import { formatCoins } from '../utils/money.js';
@@ -153,6 +155,7 @@ const WeekSheet = ({ report: known = null, upkept = false, onClose }) => {
         const present = Boolean(hold) && homeThatWeek(hold);
         return { present, upkeep: present ? 'mine' : 'none', pay: {}, skip: {} };
     });
+    const calendar = useCalendar();
     if (!hold) return null;
     const due = weeksDue(char);
     const waiting = report ? due : due - 1;
@@ -162,7 +165,7 @@ const WeekSheet = ({ report: known = null, upkept = false, onClose }) => {
         setReport(endWeek({ ...options, upkeep: options.upkeep === 'done' ? 'done' : 'none' }));
     };
     return (
-        <Sheet title={report ? 'Týden je za vámi' : 'Týden v tvrzi'} subtitle={[!report && `Dny ${Math.max(1, hold.weekDay)} až ${hold.weekDay + WEEK - 1}`, waiting > 0 && `${plural(waiting, ['zbývá', 'zbývají', 'zbývá'])} ještě ${counted(waiting, WEEKS)}`].filter(Boolean).join(', ') || hold.name} onClose={onClose} footer={(close) => (report ? (
+        <Sheet title={report ? 'Týden je za vámi' : 'Týden v tvrzi'} subtitle={[!report && daySpan(Math.max(1, hold.weekDay), hold.weekDay + WEEK - 1, calendar), waiting > 0 && `${plural(waiting, ['zbývá', 'zbývají', 'zbývá'])} ještě ${counted(waiting, WEEKS)}`].filter(Boolean).join(', ') || hold.name} onClose={onClose} footer={(close) => (report ? (
             <div className="flex gap-2">
                 <Button kind={due > 0 ? 'paper' : 'ink'} size="lg" className="flex-1" onClick={() => close()}>Hotovo</Button>
                 {due > 0 && <Button kind="ember" size="lg" className="flex-1" onClick={() => close(() => openLayer('week'))}>Další týden</Button>}

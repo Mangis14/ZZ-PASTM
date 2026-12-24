@@ -1,15 +1,21 @@
 /* Kronika: čo sa stalo, deň po dni, a ako padali kocky. */
 import React, { useMemo, useState } from 'react';
+import { dayTitle } from '../rules/calendar.js';
 import { diceStats } from '../rules/diceStats.js';
 import { QUARTERS } from '../rules/rest.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { clearChronicle, logEvent, removeEvent, useChronicle } from '../state/chronicle.js';
+import { useParty } from '../state/party.js';
+import { setSetting, useSettings } from '../state/settings.js';
 import { tap } from '../native/haptics.js';
 import { confirmAction } from '../shell/Confirm.jsx';
 import BookHead from '../parts/BookHead.jsx';
+import Story from './party/Story.jsx';
+import Tale from './party/Tale.jsx';
 import { DieChip, toneOf } from '../ui/FlatDie.jsx';
 import RuleText from '../ui/RuleText.jsx';
-import { Button, Chip, Empty, cx } from '../ui/kit.jsx';
-import { Backpack, BedDouble, Blood, BookOpen, Castle, Coins, Dices, Flag, HeartPulse, Hourglass, Meat, PenLine, Skull, Snowflake, Sparkles, Star, Swords, Trash2, Wand2 } from '../ui/icons.jsx';
+import { Button, Chip, Empty, Segmented, cx } from '../ui/kit.jsx';
+import { Backpack, BedDouble, Blood, BookOpen, Castle, Coins, Dices, Flag, HeartPulse, Hourglass, Meat, PenLine, Skull, Snowflake, Sparkles, Star, Swords, Trash2, UserRound, Users, Wand2 } from '../ui/icons.jsx';
 
 const KIND = {
     roll: { icon: Dices }, damage: { icon: Blood, tone: 'text-fl-blood' }, critical: { icon: Skull, tone: 'text-fl-blood' }, injury: { icon: Skull, tone: 'text-fl-blood' },
@@ -76,7 +82,26 @@ const Dice = ({ entries }) => {
     );
 };
 
+/* Kronika celej družiny. S kalendárom má mesiace, bez neho len posledné dni. */
+const Common = () => (useParty(({ shared }) => Boolean(shared.world?.calendar)) ? <Tale /> : <Story />);
+
+/* V družine má Kronika dve strany: čo zažila moja postava a čo sme zažili spolu. */
 const Chronicle = () => {
+    const played = useHasChar();
+    const name = useChar(char => (char.name || '').trim().split(/\s+/)[0]);
+    const { on, told } = useParty(({ on, shared }) => ({ on, told: Boolean(shared.tale) }));
+    const chosen = useSettings(state => state.chronicle);
+    const side = on && (!played || (chosen || (told ? 'party' : 'own')) === 'party') ? 'party' : 'own';
+    return (
+        <div className="mx-auto max-w-2xl">
+            <BookHead title="Kronika" />
+            {on && played && <Segmented label="Čí kronika" value={side} onChange={value => setSetting('chronicle', value)} className="mb-3" options={[{ id: 'own', label: name || 'Postava', icon: UserRound }, { id: 'party', label: 'Družina', icon: Users }]} />}
+            {side === 'party' ? <Common /> : played ? <Own /> : <Empty icon={PenLine} title="Prázdné stránky">Kroniku si píše každá postava sama.</Empty>}
+        </div>
+    );
+};
+
+const Own = () => {
     const entries = useChronicle();
     const [filter, setFilter] = useState('all');
     const [note, setNote] = useState('');
@@ -86,7 +111,7 @@ const Chronicle = () => {
     const days = useMemo(() => list.slice(0, limit).reduce((groups, entry) => {
         const last = groups[groups.length - 1];
         if (last && last.day === entry.day) last.entries.push(entry);
-        else groups.push({ day: entry.day, key: entry.id, entries: [entry] });
+        else groups.push({ day: entry.day, calendar: entry.calendar, key: entry.id, entries: [entry] });
         return groups;
     }, []), [list, limit]);
     const write = () => {
@@ -98,8 +123,7 @@ const Chronicle = () => {
         if (await confirmAction({ title: 'Vypálit celou kroniku?', message: 'Zápisy zmizí nadobro. Postava zůstane, jak je.', confirmLabel: 'Vypálit', danger: true })) clearChronicle();
     };
     return (
-        <div className="mx-auto max-w-2xl">
-            <BookHead title="Kronika" />
+        <>
             <Dice entries={entries} />
             <div className="mb-3 flex items-end gap-2">
                 <textarea value={note} onChange={event => setNote(event.target.value)} rows={note.length > 60 ? 3 : 1} placeholder="Co se právě stalo?" aria-label="Nový zápis" className="field-line prose-book min-h-[46px] min-w-0 flex-1 resize-none bg-transparent px-0.5 py-2 text-[17px] leading-snug outline-none placeholder:text-fl-text-muted" />
@@ -110,7 +134,7 @@ const Chronicle = () => {
             </div>
             {days.map(group => (
                 <section key={group.key} className="mt-4">
-                    <h2 className="font-display text-[24px] font-semibold leading-tight">Den {group.day || 1}</h2>
+                    <h2 className="font-display text-[24px] font-semibold leading-tight">{dayTitle(group.day, group.calendar)}</h2>
                     <div className="hair-line" aria-hidden="true" />
                     <ul>{group.entries.map(entry => <Entry key={entry.id} entry={entry} />)}</ul>
                 </section>
@@ -118,7 +142,7 @@ const Chronicle = () => {
             {list.length === 0 && <Empty icon={PenLine} title={entries.length ? 'Tady nic není' : 'Prázdné stránky'}>{entries.length ? 'Zkus jiný druh zápisů.' : 'Hody, rány, nákupy i odpočinek se sem píšou samy.'}</Empty>}
             {list.length > limit && <Button kind="paper" className="mt-3 w-full" onClick={() => setLimit(value => value + PAGE)}>Starší zápisy ({list.length - limit})</Button>}
             {entries.length > 0 && <Button kind="ghost" size="sm" icon={Trash2} className="mx-auto mt-6 flex text-fl-blood" onClick={wipe}>Vypálit kroniku</Button>}
-        </div>
+        </>
     );
 };
 

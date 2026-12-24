@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0] - 2026-12-24
+
+The party plays together: a shared party card synced live between phones, browsers and the Vypravěč, on a server that runs for free on Cloudflare. Playing alone works as before and sends nothing anywhere.
+
+### Added
+- **Party card** (Družina): camp scene with the coats of arms of everybody, who is at the table right now, attributes, conditions and the activity of the current quarter of the day. Who joins without a character makes one right there or brings one they already have.
+- **Bringing a character** (Přivést postavu) while founding or joining a party, from the party card and from Lidé: one saved in this device, or one from the old app or another device as copied text or a file. From a backup with more characters the player picks who goes along; what the others may see is offered right after.
+- **Shared world**: day, quarter, season, weather and terrain for everybody. Moving the time plays the quarter out on every device (rest, hunger, light, healing), also for those who come back online later, and can be taken back. The party can leave time and weather to the Vypravěč only.
+- **Shared progress**: tasks with counters, a common chest with things and coins, a stronghold run by the whole party and a chronicle that writes itself and takes notes from anybody.
+- **Korunní svědci**: the group's own party can be founded ready-made. It brings the date, the season and the story so far, eight months in 107 entries retold from the group's diary. Characters, tasks and things are left to the players.
+- **Story by months** (Kronika → Družina): the story the party came with and everything it writes down since, a chapter for every month. Entries can be corrected or crossed out; what a single character lived through stays covered until tapped, except for that player and the Vypravěč.
+- **Calendar**: such a party counts days by the eight months of the Ravenlands (365 days, 1. Jarazrodu to 46. Zimyskonu), shown everywhere instead of the day number. A new month changes the season for everybody.
+- **Giving**: hand over things and coins to another character or the chest, split loot equally among everybody at once; the server does both sides in one step.
+- **Vypravěč**: works without a character, sees whole characters including inventories, hands out loot (secretly too), keeps private notes, moves time and invites or removes people. There can be more than one.
+- **Privacy**: every item can be seen by the party, only by the Vypravěč or only by its owner. The same goes for the whole backpack, coins, dark secret, relationships and notes. The server never sends hidden things to other players. "Ukázat, jak mě vidí" shows the character through the eyes of the others.
+- **Kdo co nese**: one search through all backpacks and the chest.
+- **Invitations** by link, QR code or a 16-character code, without accounts and passwords; another device of the same player, and a return code for a lost phone (issuing one is written to the common chronicle).
+- **Playing without signal**: changes wait in the device and are merged field by field and item by item later; contributions to tasks, store room and treasury add up.
+- **Server** (`server/`, Cloudflare Workers + Durable Objects with SQLite) that also serves the web version from the same address; `npm run deploy`, steps in the README.
+- Invitations open the installed Android app (`com.zz.denik2://pozvanka`). Opened inside Messenger or a similar app they warn that the journal would stay in that window and copy the link for the browser; on iPhone they explain the home screen.
+
+### Changed
+- Books, goods, rules and dice can be used without a character, for the Vypravěč or before the first character is made.
+- Loading characters says where the old app and another device keep the backup, takes a copied one straight from the clipboard when the browser allows it and explains a damaged one next to the field.
+- The web version asks search engines not to index it.
+- The offline copy of the web version is downloaded in the background after the page has opened, a few files at a time, so an invitation opens at once.
+- The build on GitHub also tries the party server, and the Android emulators join a party and play with a Vypravěč live.
+- Native shell updated to Capacitor 8.4.3, which fixes a security issue of its local server ([GHSA-rvm3-566m-v7fv](https://github.com/advisories/GHSA-rvm3-566m-v7fv)).
+
+### Fixed
+- App-icon shortcuts are looked up in a fixed list instead of by any name from the address (CodeQL).
+- The offline copy also opens on hosts that redirect `index.html` to `/`, such as Cloudflare, and never keeps an error page under the name of another file.
+
 ## [2.0.0] - 2026-12-24
 
 The app was rebuilt from the ground up: new look, new rules core, new state layer. Characters, chronicle, settings, prices and backups from older versions carry over; the original data is kept and can be saved under Postavy → "Data ze staré verze".

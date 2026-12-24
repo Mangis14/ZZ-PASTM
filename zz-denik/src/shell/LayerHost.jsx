@@ -47,6 +47,18 @@ const LOADERS = {
     week: () => import('../layers/WeekSheet.jsx'),
     leave: () => import('../layers/LeaveSheet.jsx'),
     battle: () => import('../layers/BattleSheet.jsx'),
+    foundParty: () => import('../layers/party/FoundPartySheet.jsx'),
+    join: () => import('../layers/party/JoinSheet.jsx'),
+    invite: () => import('../layers/party/InviteSheet.jsx'),
+    bring: () => import('../layers/party/BringSheet.jsx'),
+    people: () => import('../layers/party/PeopleSheet.jsx'),
+    member: () => import('../layers/party/MemberSheet.jsx'),
+    give: () => import('../layers/party/GiveSheet.jsx'),
+    loot: () => import('../layers/party/LootSheet.jsx'),
+    goal: () => import('../layers/party/GoalSheet.jsx'),
+    world: () => import('../layers/party/WorldSheet.jsx'),
+    privacy: () => import('../layers/party/PrivacySheet.jsx'),
+    carried: () => import('../layers/party/CarriedSheet.jsx'),
     wizard: () => import('../layers/WizardLayer.jsx')
 };
 const LAYERS = Object.fromEntries(Object.entries(LOADERS).map(([type, load]) => [type, lazy(load)]));

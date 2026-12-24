@@ -1,5 +1,6 @@
 /* Lístok s pravidlom: ťuknutie ho rozbalí, tlačidlo ho rovno odohrá. */
 import React from 'react';
+import { useHasChar } from '../state/characters.js';
 import { navigate, openLayer } from '../state/ui.js';
 import { tap } from '../native/haptics.js';
 import Highlight from '../ui/Highlight.jsx';
@@ -11,7 +12,13 @@ const ACTION = {
     mishap: 'Hodit nehodu', load: 'Moje nosnost', session: 'Ukončit sezení', wizard: 'Vytvořit postavu', stronghold: 'Moje tvrz'
 };
 
-export const RuleBody = ({ rule, query = '', onOpen }) => (
+/* Čo sa dá spraviť aj bez postavy. */
+const FREE = ['quick', 'wizard'];
+
+export const RuleBody = ({ rule, query = '', onOpen }) => {
+    const played = useHasChar();
+    const doable = rule.view || (rule.open && (played || FREE.includes(rule.open[0])));
+    return (
     <div className="animate-ink-in pb-3">
         {(rule.text || []).map((paragraph, index) => <p key={index} className="mt-1 text-[16px] leading-snug"><Highlight text={paragraph} query={query} /></p>)}
         {rule.table && (
@@ -22,13 +29,14 @@ export const RuleBody = ({ rule, query = '', onOpen }) => (
                 </table>
             </div>
         )}
-        {(rule.open || rule.view) && (
+        {doable && (
             <Button size="sm" kind="paper" className="mt-2.5" onClick={() => { const run = () => (rule.view ? navigate(rule.view) : openLayer(rule.open[0], rule.open[1] || {})); if (onOpen) onOpen(run); else run(); }}>
                 {ACTION[rule.view || rule.open[0]] || 'Otevřít'}<ArrowRight size={16} />
             </Button>
         )}
     </div>
-);
+    );
+};
 
 const RuleEntry = ({ rule, open, onToggle, query = '', onOpen }) => (
     <li className="border-t border-fl-border/45 first:border-0">

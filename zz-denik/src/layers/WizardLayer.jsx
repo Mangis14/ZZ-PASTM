@@ -6,6 +6,7 @@ import useDialog from '../hooks/useDialog.js';
 import { useCatalog } from '../context/CatalogContext.jsx';
 import { buildCharacter, createNewCharacterDraft, missingIn, stepsFor } from '../rules/newCharacter.js';
 import { createDefaultCharacter } from '../state/characterModel.js';
+import { welcomeNew } from '../state/actions/party.js';
 import { addCharacter } from '../state/characters.js';
 import { logEvent } from '../state/chronicle.js';
 import { navigate, toast } from '../state/ui.js';
@@ -82,6 +83,7 @@ const WizardLayer = ({ onClose }) => {
         onClose();
         navigate('sheet');
         toast(`${char.name} je na cestě.`);
+        welcomeNew(char.id);
     };
     const next = () => {
         if (missing) {

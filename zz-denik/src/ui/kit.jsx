@@ -191,11 +191,12 @@ export const Stamp = ({ children, tone = 'text-fl-blood', className, animate = t
     <span className={cx('inline-block border-[2.5px] border-current px-2.5 pb-[3px] pt-[5px] font-display text-[19px] font-bold leading-none', '-rotate-[4deg]', tone, animate && 'animate-stamp-in', className)}>{children}</span>
 );
 
-/* Riadok, ktorý niekam vedie. */
-export const RowButton = ({ icon: Icon, title, text, value, onClick, tone, className, disabled, arrow = true }) => (
+/* Riadok, ktorý niekam vedie, alebo (s `expanded`) pod sebou niečo rozbalí. */
+export const RowButton = ({ icon: Icon, title, text, value, onClick, tone, className, disabled, expanded, arrow = true }) => (
     <button
         type="button"
         disabled={disabled}
+        aria-expanded={expanded}
         onClick={() => { tap(); onClick?.(); }}
         className={cx('press flex min-h-[54px] w-full items-center gap-3 py-2 text-left disabled:opacity-40', className)}
     >
@@ -205,7 +206,7 @@ export const RowButton = ({ icon: Icon, title, text, value, onClick, tone, class
             {text && <span className="mt-0.5 block text-[13.5px] leading-snug text-fl-text-muted">{text}</span>}
         </span>
         {value !== undefined && <span className="shrink-0 font-display text-[21px] font-semibold leading-none">{value}</span>}
-        {arrow && <ChevronRight size={17} className="shrink-0 text-fl-text-muted" />}
+        {arrow && <ChevronRight size={17} className={cx('shrink-0 text-fl-text-muted transition-transform duration-200', expanded && 'rotate-90')} />}
     </button>
 );
 

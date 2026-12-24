@@ -1,0 +1,14 @@
+/* Oheň v tábore preskakuje medzi dvoma vyrezanými polohami, ako bábka v obraze. */
+.camp .tongue { animation: camp-tongue 0.62s steps(1) infinite; }
+.camp .tongue:nth-of-type(2) { animation-delay: -0.31s; }
+.camp .warmth { animation: castle-glow 2.8s steps(9) infinite; }
+.camp .seat { transition: opacity 500ms ease; }
+.camp .seat[data-away='true'] { opacity: 0.42; }
+.camp .raven { transform-origin: 13px 20px; animation: camp-raven 9s steps(1) infinite; }
+
+@keyframes camp-tongue { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes camp-raven { 0%, 84% { transform: none; } 86%, 90% { transform: rotate(-7deg); } 92% { transform: rotate(4deg); } 94%, 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .camp .tongue:nth-of-type(2) { opacity: 0; }
+}

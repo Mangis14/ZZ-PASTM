@@ -42,7 +42,9 @@ export const createItem = (partial = {}) => ({
     rating: text(partial.rating),
     ratingMax: text(partial.ratingMax),
     properties: text(partial.properties),
-    notes: text(partial.notes)
+    notes: text(partial.notes),
+    // Kto vec v družine uvidí (party/privacy.js); bez údaja všetci.
+    ...(partial.seen === 'dm' || partial.seen === 'me' ? { seen: partial.seen } : {})
 });
 
 export const emptyItem = (kind = 'gear') => createItem({ kind });
@@ -108,10 +110,10 @@ export const itemFromCatalog = (catalogItem, extra = {}) => {
 };
 
 /* Doplní z katalógu štatistiky predmetu, ktorý ich ešte nemá (starý zápis
-   v batohu iba s menom). Meno, počet, váhu a poznámky zachová. */
+   v batohu iba s menom). Meno, počet, váhu, poznámky aj to, kto ho vidí, zachová. */
 export const linkItemToCatalog = (item, catalogItem) => {
     if (!catalogItem) return item;
-    const fromCatalog = itemFromCatalog(catalogItem);
+    const fromCatalog = itemFromCatalog(catalogItem, { seen: item.seen });
     return {
         ...fromCatalog,
         id: item.id,
@@ -133,7 +135,7 @@ export const isDamaged = (item) => {
     });
 };
 
-const STAT_FIELDS = ['kind', 'ranged', 'bonus', 'bonusMax', 'damage', 'range', 'hands', 'rating', 'ratingMax', 'properties', 'notes'];
+const STAT_FIELDS = ['kind', 'ranged', 'bonus', 'bonusMax', 'damage', 'range', 'hands', 'rating', 'ratingMax', 'properties', 'notes', 'seen'];
 
 /* Stohujú sa iba rovnaké a nepoškodené kusy. */
 export const canStack = (a, b) => (

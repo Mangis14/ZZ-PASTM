@@ -10,7 +10,9 @@ import { countOf } from '../rules/stronghold.js';
 import { RULES, ruleText } from '../data/rulebook.js';
 import { useCatalog } from '../context/CatalogContext.jsx';
 import { useSpellText } from '../hooks/useSpellText.js';
+import { useMyDoc } from '../hooks/useCompanions.js';
 import { useChar } from '../state/characters.js';
+import { isActive, useParty } from '../state/party.js';
 import { openRoll } from '../state/actions/rolls.js';
 import { setRegister } from '../state/layout.js';
 import { navigate, openLayer } from '../state/ui.js';
@@ -63,15 +65,18 @@ const SearchSheet = ({ query: initial = '', onClose }) => {
     const [expanded, setExpanded] = useState({});
     const query = useDeferredValue(text.trim());
     const hold = char.stronghold;
-    const commands = useMemo(() => COMMANDS.filter(command => !command.hold || hold), [hold]);
+    const party = useParty(isActive);
+    const mine = useMyDoc();
+    const played = Boolean(char.id);
+    const commands = useMemo(() => COMMANDS.filter(command => (played || command.free) && (!command.hold || hold) && (!command.party || party) && (!command.along || mine)), [played, hold, party, mine]);
 
     const actions = useMemo(() => [
-        ...SKILL_IDS.map(id => ({ kind: 'skill', id, title: SKILLS[id].name, text: SKILLS[id].hint, attribute: SKILLS[id].attribute })),
-        ...ATTRIBUTES.map(attribute => ({ kind: 'attribute', id: attribute.id, title: attribute.name, text: 'Hod jen na vlastnost', attribute: attribute.id })),
+        ...(played ? SKILL_IDS.map(id => ({ kind: 'skill', id, title: SKILLS[id].name, text: SKILLS[id].hint, attribute: SKILLS[id].attribute })) : []),
+        ...(played ? ATTRIBUTES.map(attribute => ({ kind: 'attribute', id: attribute.id, title: attribute.name, text: 'Hod jen na vlastnost', attribute: attribute.id })) : []),
         ...commands.map(command => ({ kind: 'command', ...command, text: undefined })),
         ...(hold ? BUILDINGS.map(building => ({ kind: 'command', id: `building-${building.id}`, title: building.name, words: 'tvrz stavba', icon: Castle, layer: ['building', { id: building.id, plan: countOf(hold, building.id) === 0 }], text: undefined })) : []),
-        ...activitiesFor({ talents: char.talents }).map(({ id, label, skill, words }) => ({ kind: 'activity', id, title: label, words, text: SKILLS[skill].name, skill, attribute: SKILLS[skill].attribute }))
-    ], [commands, hold, char.talents]);
+        ...(played ? activitiesFor({ talents: char.talents }) : []).map(({ id, label, skill, words }) => ({ kind: 'activity', id, title: label, words, text: SKILLS[skill].name, skill, attribute: SKILLS[skill].attribute }))
+    ], [played, commands, hold, char.talents]);
     const current = useSpellText();
     const own = useMemo(() => [
         ...(char.weapons || []).map((item, index) => ({ kind: 'item', title: item.name, text: item.properties, target: { slot: 'weapons', index }, item })),
@@ -151,7 +156,7 @@ const SearchSheet = ({ query: initial = '', onClose }) => {
                                 <Group title="Zboží" items={found.goods} expanded={expanded.goods} onExpand={expand('goods')}>
                                     {(item) => <Result key={item.id || `${item.Category}${item.Předmět}`} icon={ShoppingBag} title={item.Předmět} text={[item.Category, item.Vlastnosti].filter(Boolean).join(' · ')} value={priceToCopper(item.price) ? formatCoins(priceToCopper(item.price)) : ''} query={query} onClick={go(() => openLayer('good', { item }))} />}
                                 </Group>
-                                <Group title="Talenty, které ještě nemáš" items={found.talents} expanded={expanded.talents} onExpand={expand('talents')}>
+                                <Group title={played ? 'Talenty, které ještě nemáš' : 'Talenty'} items={found.talents} expanded={expanded.talents} onExpand={expand('talents')}>
                                     {(talent) => <Result key={talent.id} icon={Star} title={talent.name} text={talent.profession || 'Obecný talent'} query={query} onClick={go(() => openLayer('talent', { id: talent.id, talent }))} />}
                                 </Group>
                                 <Group title="Kniha kouzel" items={found.spells} expanded={expanded.spells} onExpand={expand('spells')}>

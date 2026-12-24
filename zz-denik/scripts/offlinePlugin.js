@@ -12,20 +12,29 @@ const FILES = ${JSON.stringify(files)};
 
 // Hlavička Vary od servera nesmie rozhodovať, či súbor v telefóne máme.
 const find = (request) => caches.match(request, { ignoreSearch: true, ignoreVary: true });
+// Niektoré servery na neznámy súbor odpovedia stránkou appky; tá by sa pod jeho menom uložila navždy.
 const download = async (file) => {
-    const response = await fetch(file, { cache: 'reload' });
-    if (!response.ok) throw new Error(file + ': ' + response.status);
-    return response;
+    // Čo si už stiahla stránka, to stačí overiť; meno v assets sa s obsahom mení.
+    const response = await fetch(file, { cache: file.startsWith('./assets/') ? 'no-cache' : 'reload' });
+    const page = (response.headers.get('Content-Type') || '').includes('text/html');
+    if (!response.ok || page !== file.endsWith('.html')) throw new Error(file + ': ' + response.status);
+    // Cloudflare posiela z /index.html na /. Presmerovanú odpoveď by prehliadač pri otvorení stránky odmietol.
+    return response.redirected ? new Response(await response.blob(), { headers: response.headers }) : response;
 };
 
 // Nová verzia čaká, kým hráč starú nezavrie – uprostred hry sa nič nevymení.
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
-        await Promise.all(FILES.map(async (file) => {
-            const known = file.startsWith('./assets/') ? await find(file) : null;
-            await cache.put(file, known || await download(file));
-        }));
+        const queue = [...FILES];
+        const work = async () => {
+            for (let file = queue.shift(); file; file = queue.shift()) {
+                const known = file.startsWith('./assets/') ? await find(file) : null;
+                await cache.put(file, known || await download(file));
+            }
+        };
+        // Po štyroch, aby medzitým prešli aj správy družiny.
+        await Promise.all([work(), work(), work(), work()]);
     })());
 });
 

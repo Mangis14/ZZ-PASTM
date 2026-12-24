@@ -1,12 +1,14 @@
 /* Klávesy pre hru za stolom s notebookom. V textovom poli mlčia. */
 import { useEffect } from 'react';
 import { undo } from '../state/characters.js';
+import { getParty } from '../state/party.js';
 import { getUi, navigate, openLayer, PAGES, toast } from '../state/ui.js';
 
 const run = {
     k: () => openLayer('quick'),
     '/': () => openLayer('search'),
-    f: () => openLayer('search')
+    f: () => openLayer('search'),
+    d: () => { if (getParty().on) navigate('party'); }
 };
 
 export const useShortcuts = () => {

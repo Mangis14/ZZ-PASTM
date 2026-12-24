@@ -121,6 +121,13 @@ const withoutTwins = (talents) => {
     return [...best.values()];
 };
 
+/* Pripísaný náklad zvierat skôr nemal id. Id podľa miesta vyjde na každom
+   zariadení rovnaké, takže sa v družine nezdvojí. */
+const nameCargo = (mounts) => (Array.isArray(mounts) ? mounts : []).map((mount, index) => {
+    if (!Array.isArray(mount?.inventory) || mount.inventory.every(item => item?.id)) return mount;
+    return { ...mount, inventory: mount.inventory.map((item, position) => (!item || item.id ? item : { ...item, id: `naklad-${index}-${position}` })) };
+});
+
 /* Zlúči uloženú alebo importovanú postavu s predvolenou schémou, opraví
    staré talenty a prevedie výbavu na jednotný tvar predmetu. */
 export const normalizeCharacter = (saved) => {
@@ -142,6 +149,7 @@ export const normalizeCharacter = (saved) => {
     // Vůle a Zkušenosti majú pevný strop – orežú sa aj staré/importované hodnoty.
     return finishCharacter(clampCharacterResources({
         ...migrated,
+        mounts: nameCargo(migrated.mounts),
         inventory: (migrated.inventory || []).filter(item => !isEmptyItem(item))
     }));
 };

@@ -8,18 +8,20 @@ import { navigate, openLayer } from '../state/ui.js';
 import { weatherNow } from '../rules/weather.js';
 import { tap } from '../native/haptics.js';
 import { RowButton } from '../ui/kit.jsx';
-import { Backpack, BookOpen, Calendar, Castle, Flame, PenLine, Search, Settings2, Star, Sun, Users, Wand2 } from '../ui/icons.jsx';
+import { Backpack, BookOpen, Calendar, Castle, Flame, PenLine, Search, Settings2, Star, Sun, UserRound, Users, Wand2 } from '../ui/icons.jsx';
 
-/* Výška v percentách police, šírka v pomere k ostatným. */
+/* Horná polica je o svete, dolná o nás. Výška v percentách police, šírka
+   v pomere k ostatným. */
 const BOOKS = [
     { id: 'zbozi', title: 'Zboží', icon: Backpack, skin: '#7a3d12', edge: '#4f2508', height: 88, grow: 1.15, bands: [16, 74] },
     { id: 'talents', title: 'Talenty', icon: Star, skin: '#7d2314', edge: '#4c120a', height: 97, grow: 1.05, bands: [22, 26, 80, 84] },
     { id: 'spells', title: 'Kouzla', icon: Flame, skin: '#47306f', edge: '#291a46', height: 82, grow: 1.1, bands: [24, 78] },
     { id: 'rules', title: 'Pravidla', icon: BookOpen, skin: '#20344f', edge: '#111f33', height: 100, grow: 1.25, bands: [15, 19, 85, 89] },
+    { id: 'weather', title: 'Počasí', icon: Sun, skin: '#29515a', edge: '#153138', height: 80, grow: 0.95, bands: [22, 26, 78] },
+    { id: 'party', title: 'Družina', icon: Users, skin: '#6b1f35', edge: '#3c0f1c', height: 96, grow: 1.15, bands: [16, 20, 83] },
     { id: 'stronghold', title: 'Tvrz', icon: Castle, skin: '#4a4038', edge: '#28211b', height: 92, grow: 0.95, bands: [18, 22, 84] },
     { id: 'chronicle', title: 'Kronika', icon: PenLine, skin: '#5a4522', edge: '#362810', height: 94, grow: 1.2, bands: [18, 82] },
-    { id: 'weather', title: 'Počasí', icon: Sun, skin: '#29515a', edge: '#153138', height: 80, grow: 0.95, bands: [22, 26, 78] },
-    { id: 'characters', title: 'Postavy', icon: Users, skin: '#40571c', edge: '#25340d', height: 98, grow: 1.15, bands: [17, 81, 85] },
+    { id: 'characters', title: 'Postavy', icon: UserRound, skin: '#40571c', edge: '#25340d', height: 98, grow: 1.15, bands: [17, 81, 85] },
     { id: 'settings', title: 'Nastavení', icon: Settings2, skin: '#3b332a', edge: '#211b14', height: 86, grow: 1, bands: [20, 80] }
 ];
 
@@ -63,8 +65,8 @@ const Books = () => {
     return (
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
             <div className="-mx-3.5 -mt-2.5 space-y-5 bg-[#1f140b] px-1.5 pb-2 pt-8 md:mx-0 md:mt-0 md:px-3 md:pt-5 md:cut-block low:grid low:grid-cols-2 low:space-y-0 low:pt-3" style={{ backgroundImage: 'radial-gradient(90% 60% at 50% 12%, rgb(255 184 98 / 0.2), transparent 70%)' }}>
-                <Shelf books={BOOKS.slice(0, 4)} onOpen={open} />
-                <Shelf books={BOOKS.slice(4)} onOpen={open} />
+                <Shelf books={BOOKS.slice(0, 5)} onOpen={open} />
+                <Shelf books={BOOKS.slice(5)} onOpen={open} />
             </div>
             <div className="mt-3 divide-y divide-fl-border/45">
                 <RowButton icon={Search} title="Najít cokoli" text="Pravidlo, věc, kouzlo, talent i to, co chceš udělat" onClick={() => openLayer('search')} />

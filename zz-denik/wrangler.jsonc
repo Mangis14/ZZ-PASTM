@@ -1,0 +1,22 @@
+{
+    // Nasadenie na Cloudflare Workers (bezplatný plán stačí). Postup je v README.
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "zz-denik",
+    "main": "server/worker.js",
+    "compatibility_date": "2026-12-01",
+    // Web appky z `npm run build`; server sa spustí len pri /api.
+    "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        // Appka má jedinú adresu. Neznámy súbor je chyba, nie stránka appky.
+        "not_found_handling": "none",
+        "run_worker_first": ["/api/*"]
+    },
+    // Každá družina je jeden objekt s vlastnou databázou SQLite.
+    "durable_objects": {
+        "bindings": [{ "name": "PARTY", "class_name": "PartyRoom" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PartyRoom"] }],
+    // Koľko družín sa dá na tomto serveri založiť.
+    "vars": { "MAX_PARTIES": 20 }
+}

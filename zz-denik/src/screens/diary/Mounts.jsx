@@ -6,13 +6,14 @@ import { useChar, updateChar } from '../../state/characters.js';
 import { patchMount, saveMount, setMounts, treatLame } from '../../state/actions/mounts.js';
 import { openRoll } from '../../state/actions/rolls.js';
 import { toast } from '../../state/ui.js';
-import { putInInventory, isEmptyItem, takeOneFromInventory } from '../../utils/gear.js';
+import { createItem, putInInventory, isEmptyItem, takeOneFromInventory } from '../../utils/gear.js';
 import { stackWeight, itemQty } from '../../utils/items.js';
 import { formatQty } from '../../utils/format.js';
 import { confirmAction } from '../../shell/Confirm.jsx';
 import { tap } from '../../native/haptics.js';
 import { Button, Empty, Field, Hint, IconButton, Meter, Stepper, cx } from '../../ui/kit.jsx';
 import Sheet from '../../ui/Sheet.jsx';
+import { SeenSign } from '../../parts/SeenPick.jsx';
 import { ArrowRightLeft, Backpack, HeartPulse, Horse, PawPrint, Plus, User, X } from '../../ui/icons.jsx';
 
 const ICON = { 'Kůň': Horse, 'Poník': Horse, 'Osel': Horse, 'Sluha': User };
@@ -89,7 +90,7 @@ const Mount = ({ mount, index }) => {
     const addCustom = (event) => {
         event.preventDefault();
         if (!custom.trim()) return;
-        patchMount(index, { inventory: [...cargo, { name: custom.trim(), weight: 1 }] });
+        patchMount(index, { inventory: [...cargo, createItem({ name: custom.trim(), weight: 1 })] });
         setCustom('');
     };
 
@@ -126,7 +127,7 @@ const Mount = ({ mount, index }) => {
                 <ul className="mt-1">
                     {cargo.map((item, position) => (
                         <li key={item.id || position} className="flex items-center border-t border-fl-border/35 first:border-0">
-                            <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium">{item.name}{itemQty(item) > 1 && ` ${itemQty(item)}×`}</span>
+                            <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium">{item.name}{itemQty(item) > 1 && ` ${itemQty(item)}×`}<SeenSign item={item} className="ml-1.5" /></span>
                             <span className="text-[13.5px] text-fl-text-muted">{formatQty(item.weight)}</span>
                             <button type="button" onClick={() => { tap(); unload(position); }} aria-label={`${item.name} do batohu`} className="press flex h-10 w-10 items-center justify-center text-fl-primary"><Backpack size={18} /></button>
                         </li>

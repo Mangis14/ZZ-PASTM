@@ -4,7 +4,8 @@ import React from 'react';
 import { TEMPERATURE_SCALE, WEATHER_TABLE } from '../data/weather_data.js';
 import { QUARTERS } from '../rules/rest.js';
 import { weatherEffects, weatherNow, YEAR } from '../rules/weather.js';
-import { useChar } from '../state/characters.js';
+import { useSharedTime, useToday } from '../state/home.js';
+import { useParty } from '../state/party.js';
 import { rollWeather, setWeather, setYearPart, useWeather } from '../state/weather.js';
 import { tap } from '../native/haptics.js';
 import { playDiceHits } from '../ui/sound.js';
@@ -21,7 +22,10 @@ const find = (sky, wind) => ENTRIES.filter(entry => entry.sky === sky && entry.w
 
 const Weather = () => {
     const state = useWeather(value => value);
-    const quarter = useChar(char => Number(char.timeOfDay) || 0);
+    const { quarter } = useToday();
+    const { shared, mayMove } = useSharedTime();
+    const locked = !mayMove;
+    const calendar = useParty(state => Boolean(state.shared.world?.calendar)) && shared;
     const now = weatherNow(state, quarter);
     const effects = weatherEffects(now);
     const roll = () => { tap('heavy'); playDiceHits([{ time: 0.02, force: 0.8, x: 0 }, { time: 0.12, force: 0.5, x: 0 }, { time: 0.2, force: 0.3, x: 0 }]); rollWeather(); };
@@ -30,6 +34,7 @@ const Weather = () => {
     return (
         <div className="mx-auto max-w-2xl">
             <BookHead title="Počasí" />
+            {locked && <p className="mb-2 text-[15px] font-bold leading-snug text-fl-text-muted">Počasí je společné a mění ho Vypravěč.</p>}
             <div className="dark overflow-hidden bg-[#1a150f] px-4 pb-4 pt-3 text-[#f1e6cd] cut-block">
                 <div key={state.weatherRoll} className="flex animate-ink-in items-center gap-4">
                     <SkySign now={now} size={142} className="shrink-0" />
@@ -48,18 +53,19 @@ const Weather = () => {
                     ))}
                 </div>
                 {effects.length > 0 && <ul className="mt-2 space-y-0.5 text-[15.5px] font-bold leading-snug">{effects.map(effect => <li key={effect.id} className={effect.bad ? 'text-[#f0a48e]' : 'text-[#b8cb78]'}>{effect.text}</li>)}</ul>}
-                <div className="mt-3 flex items-center gap-3">
+                {!locked && <div className="mt-3 flex items-center gap-3">
                     <Button kind="ember" icon={CloudRain} className="flex-1" feel={null} onClick={roll}>Hodit nové</Button>
                     {now.known && <span className="flex items-center"><Stepper compact label="Čtvrtdnů" value={now.left} min={0} max={6} onChange={value => setWeather(state.weatherRoll, value)} /><span className="w-[4.2rem] text-[13.5px] font-bold leading-tight opacity-80">čtvrtdnů vydrží</span></span>}
-                </div>
+                </div>}
             </div>
+            {locked ? <Hint className="mt-3">Je {now.part.name.toLocaleLowerCase('cs')} a {QUARTERS[quarter]?.when}. V noci bývá o stupeň chladněji.</Hint> : <>
             <Section title="Roční doba" icon={Calendar} className="mt-5">
                 <div role="radiogroup" aria-label="Roční doba" className="grid grid-cols-3 gap-1.5">
                     {YEAR.map(part => (
                         <button key={part.id} type="button" role="radio" aria-checked={now.part.id === part.id} onClick={() => { tap(); setYearPart(part.id); }} className={cx('press min-h-[48px] px-1.5 text-[15px] font-bold leading-tight', now.part.id === part.id ? 'bg-fl-primary text-white cut-block' : 'bg-fl-paper cut-block-alt')}>{part.name}</button>
                     ))}
                 </div>
-                <Hint className="mt-1.5">Čtvrtden se bere z deníku, teď je {QUARTERS[quarter].when}. V noci bývá o stupeň chladněji.</Hint>
+                <Hint className="mt-1.5">Čtvrtden se bere z deníku, teď je {QUARTERS[quarter]?.when}. V noci bývá o stupeň chladněji.{calendar && ' S novým měsícem se roční doba změní sama.'}</Hint>
             </Section>
             <Section title="Počasí určil Vypravěč" icon={PenLine} className="mt-5">
                 <div className="scrollbar-hide -mx-3.5 overflow-x-auto px-3.5" data-no-drag>
@@ -80,6 +86,7 @@ const Weather = () => {
                     </table>
                 </div>
             </Section>
+            </>}
         </div>
     );
 };

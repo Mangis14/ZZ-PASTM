@@ -16,8 +16,10 @@ import { formatCoins, moneyToCopper, settlePurse } from '../../utils/money.js';
 import { adjustSupply, supplyRoom } from '../../utils/resources.js';
 import { buzz } from '../../native/haptics.js';
 import { playCoins, playFail, playStamp } from '../../ui/sound.js';
-import { getChar, getSaved, updateChar } from '../characters.js';
+import { ownHold } from '../../party/hold.js';
+import { getChar, getSaved, rememberStep, updateChar } from '../characters.js';
 import { logEvent } from '../chronicle.js';
+import { endHold, sharesParty } from '../party.js';
 import { openLayer, toast } from '../ui.js';
 import { readWeather } from '../weather.js';
 import { openRoll } from './rolls.js';
@@ -34,6 +36,9 @@ export const updateHold = (change, options) => updateChar(char => {
 
 /* --- Založenie ------------------------------------------------------------ */
 
+/* Kto hrá v družine, zakladá tvrz pre všetkých. */
+const ofParty = (hold) => (sharesParty() ? { ...hold, shared: true } : hold);
+
 export const foundStronghold = ({ name = '', site = 'ruin', flaw = 0, days = 0, price = 0 }) => {
     const char = getChar();
     const paid = settlePurse(char.money, -price);
@@ -42,7 +47,7 @@ export const foundStronghold = ({ name = '', site = 'ruin', flaw = 0, days = 0, 
         return false;
     }
     const title = name.trim() || 'Naše tvrz';
-    updateChar({ ...char, money: paid.money, stronghold: createStronghold({ name: title, site, flaw, days, day: today() }) }, { label: 'Tvrz' });
+    updateChar({ ...char, money: paid.money, stronghold: ofParty(createStronghold({ name: title, site, flaw, days, day: today() })) }, { label: 'Tvrz' });
     logEvent('hold', days ? `${title}: začíná se stavět, hotovo za ${counted(days, DAYS)}` : `Nový domov: ${title}${price ? ` za ${formatCoins(price)}` : ''}`);
     if (price) playCoins();
     playStamp();
@@ -85,14 +90,15 @@ export const adoptStronghold = (charId) => {
     const source = getSaved()[charId];
     if (!strongholdOf(source)) return;
     const hold = shiftDays(strongholdOf(source), today() - (Number(source.day) || 1));
-    updateChar(char => ({ ...char, stronghold: { ...hold, failed: {}, arrivedOn: null } }), { label: 'Tvrz' });
+    updateChar(char => ({ ...char, stronghold: ofParty({ ...ownHold(hold), failed: {}, arrivedOn: null }) }), { label: 'Tvrz' });
     logEvent('hold', `${hold.name}: převzato z deníku, který vede ${source.name}`);
     toast(`${hold.name} je i v tomhle deníku.`);
 };
 
 export const abandonStronghold = () => {
-    const { name } = strongholdOf(getChar());
-    updateChar(char => ({ ...char, stronghold: null }), { label: 'Tvrz' });
+    const { name, shared } = strongholdOf(getChar());
+    if (shared && sharesParty(getChar().id)) rememberStep('Tvrz', endHold());
+    else updateChar(char => ({ ...char, stronghold: null }), { label: 'Tvrz' });
     logEvent('hold', `${name}: opuštěno`);
 };
 

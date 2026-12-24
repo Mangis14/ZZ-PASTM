@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { ATTRIBUTES, SKILLS, getAttribute } from '../rules/attributes.js';
 import { rollDie } from '../rules/dice.js';
-import { useChar } from '../state/characters.js';
+import { useChar, useHasChar } from '../state/characters.js';
 import { openPool, openRoll, recentRolls } from '../state/actions/rolls.js';
 import { openAttack, openDodge, openParry } from '../state/actions/combat.js';
 import { SUPPLIES } from '../state/actions/vitals.js';
@@ -83,6 +83,7 @@ const FreePool = ({ close }) => {
 
 const Loose = () => {
     const row = useDiceRow();
+    const played = useHasChar();
     const [count, setCount] = useState(1);
     const [last, setLast] = useState(null);
     const roll = async (die) => {
@@ -103,14 +104,20 @@ const Loose = () => {
             <div className="mt-1 grid grid-cols-5 gap-1.5">
                 {LOOSE.map(die => <button key={die.id} type="button" disabled={row.rolling} onClick={() => roll(die)} className="press flex min-h-[72px] flex-col items-center justify-center gap-1 bg-fl-paper cut-block-alt disabled:opacity-50"><DieChip kind={die.sides === 6 ? 'number' : 'artifact'} sides={die.sides} size={32} /><b className="font-display text-[19px] font-semibold leading-none">{die.label}</b></button>)}
             </div>
-            <h3 className="mt-4 text-[14px] font-bold text-fl-primary">Zásoby</h3>
-            <div className="divide-y divide-fl-border/45">{SUPPLIES.map(supply => <SupplyRow key={supply.id} id={supply.id} compact />)}</div>
+            {played && <>
+                <h3 className="mt-4 text-[14px] font-bold text-fl-primary">Zásoby</h3>
+                <div className="divide-y divide-fl-border/45">{SUPPLIES.map(supply => <SupplyRow key={supply.id} id={supply.id} compact />)}</div>
+            </>}
         </>
     );
 };
 
+const TABS = [{ id: 'skills', label: 'Dovednost' }, { id: 'free', label: 'Hrst kostek' }, { id: 'loose', label: 'Jedna kostka' }];
+
 const QuickSheet = ({ onClose, tab: initial = 'skills' }) => {
-    const [tab, setTab] = useState(initial);
+    // Vypravěč bez postavy nemá dovednosti, za cudzích hádže hŕstkou.
+    const played = useHasChar();
+    const [tab, setTab] = useState(played || initial !== 'skills' ? initial : 'free');
     const char = useChar();
     const recent = recentRolls();
     const weapons = (char.weapons || []).map((weapon, index) => ({ weapon, index })).filter(({ weapon }) => !isEmptyItem(weapon));
@@ -118,7 +125,7 @@ const QuickSheet = ({ onClose, tab: initial = 'skills' }) => {
         <Sheet title="Na co házíš?" onClose={onClose}>
             {(close) => (
                 <>
-                    <Segmented label="Druh hodu" value={tab} onChange={setTab} options={[{ id: 'skills', label: 'Dovednost' }, { id: 'free', label: 'Hrst kostek' }, { id: 'loose', label: 'Jedna kostka' }]} className="mb-3" />
+                    <Segmented label="Druh hodu" value={tab} onChange={setTab} options={played ? TABS : TABS.slice(1)} className="mb-3" />
                     <div key={tab} className="animate-ink-in">
                         {tab === 'skills' && (
                             <>

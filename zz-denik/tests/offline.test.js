@@ -24,8 +24,49 @@ test('service worker pozná celý build, každá zmena je nová verzia', () => {
     assert.doesNotThrow(() => new Function('self', 'caches', 'fetch', first.worker));
 });
 
+/* Service worker s umelou sieťou a úložiskom; vráti, čo sa uložilo. */
+const install = async (answer) => {
+    const { worker, files } = build(script('1'));
+    const stored = new Map();
+    const running = { now: 0, most: 0 };
+    const events = {};
+    const caches = { open: async () => ({ put: async (file, response) => { stored.set(file, response); } }), match: async () => undefined };
+    const fetch = async (file) => {
+        running.now += 1;
+        running.most = Math.max(running.most, running.now);
+        await new Promise(resolve => setTimeout(resolve, 1));
+        running.now -= 1;
+        return answer(file);
+    };
+    new Function('self', 'caches', 'fetch', worker)({ addEventListener: (name, handler) => { events[name] = handler; } }, caches, fetch);
+    let done = null;
+    events.install({ waitUntil: (promise) => { done = promise; } });
+    return { done, stored, files, running };
+};
+const reply = (file, type = file.endsWith('.html') ? 'text/html; charset=utf-8' : 'image/png') => ({ ok: true, status: 200, body: file, headers: new Headers({ 'Content-Type': type }) });
+
+test('service worker uloží celú appku po kúskoch a stránku pod cudzím menom odmietne', async () => {
+    const good = await install(reply);
+    await good.done;
+    assert.deepEqual([...good.stored.keys()].sort(), good.files);
+    assert.ok(good.running.most <= 4, `naraz sa sťahovalo ${good.running.most} súborov`);
+    const wrong = await install(file => reply(file, 'text/html'));
+    await assert.rejects(wrong.done, /200/);
+    const missing = await install(file => ({ ...reply(file), ok: !file.endsWith('a.js'), status: 404 }));
+    await assert.rejects(missing.done, /a\.js: 404/);
+});
+
+test('presmerovanú stránku uloží ako čistú, inak by sa bez signálu neotvorila', async () => {
+    const { done, stored } = await install(file => ({ ...reply(file), redirected: file.endsWith('.html'), blob: async () => new Blob(['<p>denník</p>']) }));
+    await done;
+    const page = stored.get('./index.html');
+    assert.equal(page.redirected, false);
+    assert.equal(await page.text(), '<p>denník</p>');
+    assert.match(page.headers.get('content-type'), /text\/html/);
+});
+
 test('skratky z plochy majú všetky platformy rovnaké a appka ich pozná', () => {
-    const known = [...read('src/native/launch.js').match(/const TARGETS = \{([\s\S]*?)\n\};/)[1].matchAll(/^\s+(\w+):/gm)].map(match => match[1]).sort();
+    const known = [...read('src/native/launch.js').match(/const TARGETS = new Map\(\[([\s\S]*?)\n\]\);/)[1].matchAll(/^\s+\['(\w+)',/gm)].map(match => match[1]).sort();
     const web = JSON.parse(read('public/manifest.webmanifest')).shortcuts;
     const android = read('android/app/src/main/res/xml/shortcuts.xml');
     const ios = read('ios/App/App/Info.plist');

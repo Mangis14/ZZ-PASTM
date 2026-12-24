@@ -13,10 +13,11 @@ import Sheet from '../ui/Sheet.jsx';
 import { Button, Hint, Stamp, Switch, cx } from '../ui/kit.jsx';
 import { Bookmark, Check, Flag } from '../ui/icons.jsx';
 
+const NO_SESSION = {};
 const points = (count) => counted(count, ['zkušenost', 'zkušenosti', 'zkušeností']);
 
 const SessionSheet = ({ onClose }) => {
-    const { session, experience, pride, hold } = useChar(char => ({ session: char.session || {}, experience: Number(char.experience) || 0, pride: char.pride, hold: char.stronghold }));
+    const { session, experience, pride, hold } = useChar(char => ({ session: char.session || NO_SESSION, experience: Number(char.experience) || 0, pride: char.pride, hold: char.stronghold }));
     const [answers, setAnswers] = useState({ played: true, pride: Boolean(session.prideUsed) });
     const [home, setHome] = useState(false);
     const [done, setDone] = useState(null);

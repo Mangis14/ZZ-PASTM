@@ -1,5 +1,6 @@
 /* Výprava: kde sme, čo je za čas a čo robím tento čtvrtden. */
 import React from 'react';
+import { dateOf } from '../rules/calendar.js';
 import { effectsOf } from '../rules/effects.js';
 import { countsAsRest, hikeDistance, isDark, JOURNEY_ACTIVITIES, JOURNEY_ACTIVITY_BY_ID, SEASONS, TERRAINS, TERRAIN_BY_ID } from '../rules/journey.js';
 import { isRiding, mountName, ridingMount } from '../rules/mounts.js';
@@ -10,6 +11,7 @@ import { toRoman } from '../rules/talentBonuses.js';
 import { weatherEffects, weatherNow } from '../rules/weather.js';
 import { useChar } from '../state/characters.js';
 import { finishQuarter, setJourney, startActivity } from '../state/actions/journey.js';
+import { useCalendar, useSharedTime } from '../state/home.js';
 import { rollWeather, useWeather } from '../state/weather.js';
 import { navigate, openLayer } from '../state/ui.js';
 import { LoadMeter } from './diary/Gear.jsx';
@@ -17,6 +19,9 @@ import { TodayNeeds } from './diary/Supplies.jsx';
 import { Afflictions, Conditions, Effects, Injuries } from './diary/State.jsx';
 import DayDial from '../parts/DayDial.jsx';
 import LightPanel from '../parts/LightPanel.jsx';
+import OthersNow from '../parts/OthersNow.jsx';
+import { ACTIVITY_ICON } from '../parts/activities.js';
+import { NEXT_QUARTER } from '../parts/quarters.js';
 import SupplyRow from '../parts/SupplyRow.jsx';
 import TerrainSign from '../ui/TerrainSign.jsx';
 import useCentered from '../hooks/useCentered.js';
@@ -24,12 +29,10 @@ import { tap } from '../native/haptics.js';
 import { playDiceHits } from '../ui/sound.js';
 import { Button, RowButton, Section, Switch, cx } from '../ui/kit.jsx';
 import {
-    AlertTriangle, Anchor, BedDouble, Boot, Bow, Check, CloudRain, Compass, CookingPot, Droplets, Eye, Fish, FlaskConical, HeartPulse, Hourglass, Leaf, Moon, Search, Snowflake, Sparkles, Star, Tent, Torch, ChevronDown
+    AlertTriangle, BedDouble, Check, CloudRain, Compass, CookingPot, Droplets, FlaskConical, HeartPulse, Hourglass, Moon, Snowflake, Sparkles, Star, Torch, ChevronDown
 } from '../ui/icons.jsx';
 
-const ACTIVITY_ICON = { lead: Compass, hike: Boot, watch: Eye, forage: Leaf, hunt: Bow, fish: Fish, camp: Tent, sail: Anchor, rest: BedDouble, sleep: Moon, rough: Star, explore: Search };
-
-const Sky = ({ now }) => {
+const Sky = ({ now, mayMove }) => {
     const effects = weatherEffects(now);
     const roll = () => { tap('medium'); playDiceHits([{ time: 0.02, force: 0.7, x: 0 }, { time: 0.14, force: 0.4, x: 0 }]); rollWeather(); };
     return (
@@ -39,7 +42,7 @@ const Sky = ({ now }) => {
                     <span className="block truncate font-display text-[22px] font-semibold leading-tight">{now.known ? `${now.sky}, ${now.wind.toLocaleLowerCase('cs')}` : 'Jaké je počasí?'}</span>
                     <span className="block truncate text-[14.5px] leading-tight opacity-75">{now.part.name}{now.known && `, ${now.temperature.label.toLocaleLowerCase('cs')} ${now.temperature.c} °C`}{now.known && now.left > 0 && `, ještě ${now.left}× čtvrtden`}</span>
                 </button>
-                {(!now.known || now.left < 1) && <Button size="sm" kind="onDark" icon={CloudRain} onClick={roll} feel={null}>{now.known ? 'Nové počasí' : 'Hodit'}</Button>}
+                {mayMove && (!now.known || now.left < 1) && <Button size="sm" kind="onDark" icon={CloudRain} onClick={roll} feel={null}>{now.known ? 'Nové počasí' : 'Hodit'}</Button>}
             </div>
             {now.known && effects.length > 0 && <ul className="mt-1.5 space-y-0.5 text-[14px] font-bold leading-snug">{effects.map(effect => <li key={effect.id} className={effect.bad ? 'text-[#f0a48e]' : 'text-[#b8cb78]'}>{effect.text}</li>)}</ul>}
         </div>
@@ -86,6 +89,7 @@ const Activities = ({ char, journey, dark }) => {
     const list = JOURNEY_ACTIVITIES.filter(({ id }) => fits[id] !== false);
     return (
         <Section title="Co teď děláš?" icon={Hourglass}>
+            <OthersNow />
             {char.quarter?.mustRest && <p className="mb-2 text-[14.5px] font-bold leading-snug text-fl-blood">Pochod nevyšel. Tenhle čtvrtden zbývá jen odpočinek nebo spánek.</p>}
             {dark && !['rest', 'sleep', 'camp', 'rough'].includes(current) && <p className="mb-2 text-[14.5px] font-bold leading-snug text-fl-blood">Je tma: udávat směr je o 2 těžší a kdo běží naslepo, může spadnout.</p>}
             <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
@@ -127,6 +131,8 @@ const Journey = () => {
     const journey = { terrain: 'plains', mounted: false, ...char.journey };
     const season = now.part.season;
     const activity = JOURNEY_ACTIVITY_BY_ID[char.quarter?.activity];
+    const { shared, mayMove } = useSharedTime();
+    const date = useCalendar() ? dateOf(char.day) : null;
     const uses = usesFor(char, 'journey');
     const marched = Number(char.quarter?.marchedToday) || 0;
     const dark = isDark(season, quarter);
@@ -140,16 +146,18 @@ const Journey = () => {
                     <div className="mx-auto max-w-[340px] px-2">
                         <DayDial quarter={quarter} season={season}>
                             <button type="button" onClick={() => { tap(); openLayer('rest'); }} className="press flex flex-col items-center px-4 leading-none">
-                                <span className="font-display text-[30px] font-bold leading-[0.95]">Den {Number(char.day) || 1}</span>
-                                <span className="text-[14.5px] font-bold opacity-80">{SEASONS[season].name}</span>
+                                <span className="font-display text-[30px] font-bold leading-[0.95]">{date ? `${date.day}.` : `Den ${Number(char.day) || 1}`}</span>
+                                {date ? <span className="font-display text-[21px] font-semibold leading-none">{date.month.name}u</span> : <span className="text-[14.5px] font-bold opacity-80">{SEASONS[season].name}</span>}
                             </button>
                         </DayDial>
                     </div>
-                    <Sky now={now} />
+                    <Sky now={now} mayMove={mayMove} />
                 </div>
-                <Button kind="ember" size="lg" icon={Hourglass} className="w-full" feel="heavy" onClick={finishQuarter}>
-                    {activity ? `${activity.name} – hotovo, další čtvrtden` : `Přejít na ${['den', 'večer', 'noc', 'další ráno'][quarter]}`}
-                </Button>
+                {mayMove ? (
+                    <Button kind="ember" size="lg" icon={Hourglass} className="w-full" feel="heavy" onClick={finishQuarter}>
+                        {shared ? `Posunout všem na ${NEXT_QUARTER[quarter]}` : activity ? `${activity.name} – hotovo, další čtvrtden` : `Přejít na ${NEXT_QUARTER[quarter]}`}
+                    </Button>
+                ) : <p className="bg-fl-paper px-3.5 py-3 text-[15.5px] font-bold leading-snug cut-block-alt">{activity ? `${activity.name}. Čas posune Vypravěč.` : 'Vyber si, co děláš. Čas posune Vypravěč.'}</p>}
                 <Terrain journey={journey} char={char} />
                 <Activities char={char} journey={journey} dark={dark} />
             </div>

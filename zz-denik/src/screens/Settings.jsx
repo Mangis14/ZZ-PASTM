@@ -1,6 +1,7 @@
 /* Nastavenia appky – platia pre všetky postavy. */
 import React from 'react';
 import { useCatalog } from '../context/CatalogContext.jsx';
+import { isActive, useParty } from '../state/party.js';
 import { setSetting, useSettings } from '../state/settings.js';
 import { setTheme, useTheme } from '../state/theme.js';
 import { openLayer } from '../state/ui.js';
@@ -27,6 +28,7 @@ const Toggle = ({ id, label, hint, after }) => {
 const Settings = () => {
     const { choice } = useTheme();
     const { apiEnabled } = useCatalog();
+    const shared = useParty(isActive);
     const phone = isNativePlatform || window.matchMedia?.('(pointer: coarse)').matches;
     return (
         <div className="mx-auto max-w-2xl space-y-6">
@@ -51,7 +53,7 @@ const Settings = () => {
                 {phone && <Toggle id="haptics" label="Vibrace" after={() => buzz('success')} />}
             </Section>
             <Section title="Při hře" icon={Gamepad2}>
-                <Toggle id="keepAwake" label="Nezhasínat displej" hint="V boji a na výpravě obrazovka nezhasne." />
+                <Toggle id="keepAwake" label="Nezhasínat displej" hint="V boji, na výpravě a u karty družiny obrazovka nezhasne." />
                 <Toggle id="trackDays" label="Hlídat jídlo, pití a spánek" hint="Ráno sám přibude hlad, žízeň nebo nevyspání. Vypni, když si stavy píšete ručně." />
                 <Toggle id="countSupplies" label="Zásoby a mince něco váží" hint="Každý druh zásob 1, sto mincí ½." />
                 <Toggle id="oneTalentDie" label="Jedna kostka za talent" hint="Domácí pravidlo: k8 nahradí +1 téhož talentu. Vypni, když u vás bojové talenty dávají obojí." />
@@ -61,7 +63,7 @@ const Settings = () => {
                 <RowButton icon={Bookmark} title="Uspořádat záložky" text="Pořadí a co se ukazuje u téhle postavy" onClick={() => openLayer('arrange')} />
             </Section>
             {apiEnabled && <CatalogAdmin />}
-            <Hint className="pb-2 text-center">ZZ Deník {__APP_VERSION__}. Všechno zůstává v tomhle zařízení, nic se nikam neposílá.</Hint>
+            <Hint className="pb-2 text-center">ZZ Deník {__APP_VERSION__}. {shared ? 'Karta družiny a postavy, které v ní jdou, leží i na jejím serveru. Všechno ostatní zůstává jen tady.' : 'Všechno zůstává v tomhle zařízení, nic se nikam neposílá.'}</Hint>
         </div>
     );
 };

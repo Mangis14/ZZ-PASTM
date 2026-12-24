@@ -1,19 +1,21 @@
 /* Postavy: prepnutie, zdvojenie, zmazanie, zálohy a prenos medzi zariadeniami. */
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { brokenAttributes } from '../rules/attributes.js';
-import { exportAll, exportOne, lastBackup, legacyBackup, markBackup, readBackup } from '../state/backup.js';
+import { exportAll, exportOne, lastBackup, legacyBackup, markBackup } from '../state/backup.js';
 import { addCharacter, addCharacters, openCharacter, removeCharacter, replaceAllCharacters, useCharacters } from '../state/characters.js';
+import { isActive, useParty } from '../state/party.js';
 import { navigate, openLayer, toast } from '../state/ui.js';
 import { DAYS, counted, plural } from '../utils/format.js';
 import { copyText } from '../native/clipboard.js';
-import { readFile, sendFile } from '../native/files.js';
+import { sendFile } from '../native/files.js';
 import { tap } from '../native/haptics.js';
 import { confirmAction } from '../shell/Confirm.jsx';
 import { byLastUse, createBlank, whereabouts } from '../layers/CharactersSheet.jsx';
+import BackupInput from '../parts/BackupInput.jsx';
 import BookHead from '../parts/BookHead.jsx';
 import Sigil from '../ui/Sigil.jsx';
 import { Button, Empty, Hint, RowButton, Section, cx } from '../ui/kit.jsx';
-import { ArrowRight, Check, ChevronDown, Copy, Download, PenLine, Plus, Share2, Trash2, Upload, Users } from '../ui/icons.jsx';
+import { ArrowRight, Check, ChevronDown, Copy, Download, Plus, Share2, Trash2, Upload, Users } from '../ui/icons.jsx';
 
 /* Oboje vráti true, len keď záloha naozaj odišla. */
 const send = async ({ name, text }, title) => {
@@ -40,9 +42,10 @@ const copy = async (text) => {
     }
 };
 
-const Person = ({ char, current, open, onToggle }) => {
+const NONE = [];
+const Person = ({ char, current, going, open, onToggle }) => {
     const remove = async () => {
-        const sure = await confirmAction({ title: `Smazat ${char.name || 'postavu'}?`, message: 'Zmizí i s kronikou a nepůjde vrátit. Radši si ji předtím pošli jako zálohu.', confirmLabel: 'Smazat navždy', danger: true });
+        const sure = await confirmAction({ title: `Smazat ${char.name || 'postavu'}?`, message: `Zmizí i s kronikou${going ? ', ostatním z karty družiny' : ''} a nepůjde vrátit. Radši si ji předtím pošli jako zálohu.`, confirmLabel: 'Smazat navždy', danger: true });
         if (!sure) return;
         removeCharacter(char.id);
         toast(`${char.name || 'Postava'} je pryč.`, 'info');
@@ -76,28 +79,13 @@ const Person = ({ char, current, open, onToggle }) => {
     );
 };
 
-const Import = ({ first }) => {
-    const input = useRef(null);
-    const [pasting, setPasting] = useState(false);
-    const [text, setText] = useState('');
+const Import = () => {
     const [found, setFound] = useState(null);
-    const finish = (message) => { toast(message); setFound(null); setPasting(false); setText(''); };
-    const read = (source) => {
-        const { characters, error } = readBackup(source);
-        if (error) { toast(error, 'error'); return; }
+    const finish = (message) => { toast(message); setFound(null); };
+    const take = (characters) => {
         if (characters.length > 1) { setFound(characters); return; }
         addCharacters(characters);
         finish(`${characters[0].name || 'Postava'} je v deníku.`);
-    };
-    const pick = async (event) => {
-        const [file] = event.target.files;
-        event.target.value = '';
-        if (!file) return;
-        try {
-            read(await readFile(file));
-        } catch {
-            toast('Soubor se nepodařilo přečíst.', 'error');
-        }
     };
     const replace = async () => {
         const sure = await confirmAction({ title: 'Nahradit všechny postavy?', message: `Všechny současné postavy zmizí a nahradí je záloha (${counted(found.length, ['postava', 'postavy', 'postav'])}).`, confirmLabel: 'Nahradit', danger: true });
@@ -105,7 +93,6 @@ const Import = ({ first }) => {
     };
     return (
         <Section title="Načíst" icon={Upload}>
-            <input ref={input} type="file" accept="application/json,.json,text/plain,.txt" onChange={pick} className="hidden" />
             {found ? (
                 <div className="animate-ink-in bg-fl-paper px-3.5 py-3 cut-block-alt">
                     <p className="text-[16px] font-bold leading-snug">V záloze {plural(found.length, ['je', 'jsou', 'je'])} {counted(found.length, ['postava', 'postavy', 'postav'])}: {found.map(char => char.name || 'Bezejmenný').join(', ')}.</p>
@@ -115,21 +102,7 @@ const Import = ({ first }) => {
                         <Button kind="ghost" onClick={() => setFound(null)}>Nechat být</Button>
                     </div>
                 </div>
-            ) : (
-                <>
-                    {first && <Hint className="mb-2">Máš postavy ve staré appce? Otevři v ní Menu, Export a Celou zálohu a dej Kopírovat text. Tady ho pak vlož.</Hint>}
-                    <div className="flex gap-2">
-                        <Button kind="ink" icon={Upload} className="flex-1" onClick={() => input.current?.click()}>Ze souboru</Button>
-                        <Button kind="paper" icon={PenLine} className="flex-1" aria-expanded={pasting} onClick={() => setPasting(value => !value)}>Vložit text</Button>
-                    </div>
-                    {pasting && (
-                        <div className="mt-2 animate-ink-in">
-                            <textarea value={text} onChange={event => setText(event.target.value)} rows={4} aria-label="Text zálohy" placeholder="Sem vlož zkopírovanou zálohu" className="ink-frame w-full resize-none bg-transparent px-2 py-1.5 text-[14px] leading-snug outline-none placeholder:text-fl-text-muted" />
-                            <Button kind="ember" className="mt-1.5 w-full" disabled={!text.trim()} onClick={() => read(text)}>Načíst</Button>
-                        </div>
-                    )}
-                </>
-            )}
+            ) : <BackupInput all onRead={take} />}
         </Section>
     );
 };
@@ -137,6 +110,7 @@ const Import = ({ first }) => {
 const Characters = () => {
     const { saved, char } = useCharacters(state => ({ saved: state.saved, char: state.char }));
     const [open, setOpen] = useState(null);
+    const going = useParty(state => (isActive(state) ? state.chars : NONE));
     const list = byLastUse(saved, char);
     const [last, setLast] = useState(lastBackup);
     const backUp = async (done) => { if (await done) { markBackup(); setLast(lastBackup()); } };
@@ -146,16 +120,16 @@ const Characters = () => {
         <div className="mx-auto max-w-2xl space-y-6">
             <div>
                 <BookHead title="Postavy" />
-                <ul>{list.map(entry => <Person key={entry.id} char={entry} current={entry.id === char.id} open={open === entry.id} onToggle={() => setOpen(value => (value === entry.id ? null : entry.id))} />)}</ul>
+                <ul>{list.map(entry => <Person key={entry.id} char={entry} current={entry.id === char.id} going={going.includes(entry.id)} open={open === entry.id} onToggle={() => setOpen(value => (value === entry.id ? null : entry.id))} />)}</ul>
                 {list.length === 0 && <Empty icon={Users} title="Zatím nikdo">Vytvoř postavu, nebo si ji načti ze zálohy.</Empty>}
                 <div className="mt-2 flex gap-2">
                     <Button kind="ember" icon={Plus} className="flex-[1.5]" onClick={() => openLayer('wizard')}>Nová postava</Button>
-                    <Button kind="paper" icon={PenLine} className="flex-1 !px-3" onClick={createBlank}>Prázdný list</Button>
+                    <Button kind="paper" className="flex-1 whitespace-nowrap !px-3" onClick={createBlank}>Prázdný list</Button>
                 </div>
             </div>
             {list.length > 0 && (
                 <Section title="Zálohovat" icon={Download}>
-                    <Hint className="mb-2">Postavy jsou jen v tomhle zařízení. {days === null ? 'Zálohu ještě nemáš.' : days < 1 ? 'Poslední záloha je dnešní.' : `Poslední záloha je stará ${counted(days, DAYS)}.`}</Hint>
+                    <Hint className="mb-2">{going.length > 0 ? 'Kdo jde s družinou, je i na jejím serveru. Ostatní postavy a kroniky jsou jen v tomhle zařízení.' : 'Postavy jsou jen v tomhle zařízení.'} {days === null ? 'Zálohu ještě nemáš.' : days < 1 ? 'Poslední záloha je dnešní.' : `Poslední záloha je stará ${counted(days, DAYS)}.`}</Hint>
                     <div className="flex gap-2">
                         <Button kind="ink" icon={Share2} className="flex-1" onClick={() => backUp(send(exportAll(), 'Záloha deníku'))}>Všechny postavy</Button>
                         <Button kind="paper" icon={Copy} className="flex-1" onClick={() => backUp(copy(exportAll().text))}>Kopírovat text</Button>
@@ -163,7 +137,7 @@ const Characters = () => {
                     {old && <RowButton icon={Download} title="Data ze staré verze" text="Jak vypadala před převodem výbavy" className="mt-1" onClick={() => send({ name: 'zz_stara_data.json', text: old }, 'Data ze staré verze')} />}
                 </Section>
             )}
-            <Import first={list.length === 0} />
+            <Import />
         </div>
     );
 };

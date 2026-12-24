@@ -337,7 +337,8 @@ export const settleAtHome = (char) => {
     const { value, gained } = gainWillpower(char.willpower, homecomingWill(char));
     return {
         will: gained,
-        char: { ...char, willpower: value, stronghold: { ...hold, arrivedOn: null }, session: { ...char.session, homecoming: true } }
+        // `settledOn` = za ktorý návrat už Vůli má; v družine sa o tvrz delia viacerí.
+        char: { ...char, willpower: value, settledOn: hold.arrivedOn, stronghold: { ...hold, arrivedOn: null }, session: { ...char.session, homecoming: true } }
     };
 };
 

@@ -1,9 +1,11 @@
 /* Samotná tvrz: meno, čo je to za miesto, vada, poznámky a odchod nadobro. */
 import React from 'react';
 import { SITES } from '../data/stronghold.js';
+import { sayDate } from '../rules/calendar.js';
 import { flawOf, siteOf, strongholdOf } from '../rules/stronghold.js';
 import { useChar } from '../state/characters.js';
 import { abandonStronghold, clearFlaw, updateHold } from '../state/actions/stronghold.js';
+import { useCalendar } from '../state/home.js';
 import useCentered from '../hooks/useCentered.js';
 import { tap } from '../native/haptics.js';
 import { confirmAction } from '../shell/Confirm.jsx';
@@ -15,14 +17,16 @@ import { Trash2 } from '../ui/icons.jsx';
 const HoldSheet = ({ onClose }) => {
     const hold = useChar(strongholdOf);
     const sites = useCentered(hold?.site);
+    const calendar = useCalendar();
     if (!hold) return null;
     const flaw = flawOf(hold);
+    const founded = Math.max(1, hold.founded);
     const set = (changes, merge) => updateHold(current => ({ ...current, ...changes }), { label: 'Tvrz', merge });
     const leave = async (close) => {
-        if (await confirmAction({ title: `Opustit ${hold.name}?`, message: 'Stavby, sklad i pokladna zmizí z tohoto deníku. Jde to vrátit tlačítkem Zpět.', confirmLabel: 'Opustit', danger: true })) close(abandonStronghold);
+        if (await confirmAction({ title: `Opustit ${hold.name}?`, message: `Stavby, sklad i pokladna zmizí ${hold.shared ? 'celé družině' : 'z tohoto deníku'}. Jde to vrátit tlačítkem Zpět.`, confirmLabel: 'Opustit', danger: true })) close(abandonStronghold);
     };
     return (
-        <Sheet title={siteOf(hold).name} subtitle={`Od dne ${Math.max(1, hold.founded)}`} onClose={onClose}>
+        <Sheet title={siteOf(hold).name} subtitle={calendar ? `Od ${sayDate(founded)}` : `Od dne ${founded}`} onClose={onClose}>
             {(close) => (
                 <div className="space-y-4">
                     <Field label="Jméno" value={hold.name} onChange={name => set({ name }, 'hold:name')} inputClass="!font-display !text-[25px] !font-semibold" />

@@ -68,10 +68,10 @@ const halveInjuries = (char) => {
 };
 
 /* Vypitie: nová postava, čo sa stalo (`lines`), prípadná hodená k3
-   a vlastnosť, ktorá klesla na nulu. */
+   a vlastnosť, ktorá klesla na nulu. `potion.seen` = účinok skrytého lektvaru je skrytý tiež. */
 export const drinkPotion = (char, potion, random) => {
     const done = (next, lines, extra = {}) => ({ char: next, lines: lines.filter(Boolean), die: null, broken: null, ...extra });
-    if (potion.effect) return done(addEffect(char, { kind: 'potion', name: potion.name, unit: 'quarter', ...potion.effect }), [
+    if (potion.effect) return done(addEffect(char, { kind: 'potion', name: potion.name, seen: potion.seen, unit: 'quarter', ...potion.effect }), [
         potion.effect.raise && `${ATTRIBUTE_BY_ID[potion.effect.raise.attribute].name} +${potion.effect.raise.value} na čtvrtden`,
         potion.effect.note
     ]);
@@ -97,7 +97,7 @@ export const drinkPotion = (char, potion, random) => {
     }
     if (potion.will) {
         const die = rollDie(3, random);
-        const lit = addEffect(char, { kind: 'potion', name: potion.name, unit: 'turn', will: true, note: 'Nevyužitá Vůle po směně zmizí' });
+        const lit = addEffect(char, { kind: 'potion', name: potion.name, seen: potion.seen, unit: 'turn', will: true, note: 'Nevyužitá Vůle po směně zmizí' });
         const gain = gainWillpower(lit.willpower, die);
         return done({ ...lit, willpower: gain.value }, [`Vůle +${gain.gained} na jednu směnu`], { die });
     }
