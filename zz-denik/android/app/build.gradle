@@ -1,13 +1,5 @@
 apply plugin: 'com.android.application'
 
-configurations.all {
-    resolutionStrategy {
-        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
-        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
-        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
-    }
-}
-
 android {
     namespace "com.zz.denik"
     compileSdk rootProject.ext.compileSdkVersion
@@ -15,8 +7,8 @@ android {
         applicationId "com.zz.denik"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 13
-        versionName "1.8.6"
+        versionCode 15
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,7 +16,22 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Stabilný debug kľúč, aby sa APK z CI (GitHub Actions) dalo nainštalovať cez predchádzajúcu verziu.
+    // Bez neho by každý CI runner podpísal APK novým náhodným debug kľúčom a Android by update odmietol.
+    // POZOR: Toto je VEREJNÝ, netajný debug kľúč (heslo "android"), commitnutý v repe. Slúži len na
+    // sideload buildy. Release pre Google Play by potreboval skutočný kľúč uložený v GitHub Secrets.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -40,6 +47,9 @@ repositories {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    // Jedna verzia Kotlinu pre všetky knižnice. Filesystem (zálohy) je preložený
+    // Kotlinom 2.2, so staršou knižnicou by na telefóne spadol.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:2.2.20')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"

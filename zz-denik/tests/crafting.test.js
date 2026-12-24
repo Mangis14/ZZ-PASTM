@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-    MATERIAL_ALIASES, applyCraftResult, canonicalMaterial, countMaterial, findFuels, findSubstitutes,
-    parseMaterialEffect, parseMaterials, parseTalentRequirement, planCraft, talentDie, talentRankFor, unitsFor
+    MATERIAL_ALIASES, MATERIAL_TRAITS, applyCraftResult, canonicalMaterial, countMaterial, craftedItem, findFuels, findSubstitutes,
+    materialEffect, parseMaterialEffect, parseMaterials, parseTalentRequirement, planCraft, talentDie, talentRankFor, unitsFor
 } from '../src/utils/crafting.js';
-import { createItem, emptyItem, isEmptyItem } from '../src/utils/gear.js';
+import { artifactDie, createItem, emptyItem, isEmptyItem } from '../src/utils/gear.js';
+import { armorDice, resolveArmor } from '../src/rules/armor.js';
+import { createDraft, resolveDraft } from '../src/rules/draft.js';
+import { toolsFor } from '../src/rules/tools.js';
 
 /* Katalóg v „legacy“ tvare – rovnaké mapovanie ako legacyItemFromApi v CatalogContext.jsx. */
 const legacyPrice = (price, rawPrice) => {
@@ -82,7 +85,7 @@ test('kanonické názvy surovín so skloňovaním a bez diakritiky', () => {
 
 test('každá surovina z katalógu sa rozpozná pod vlastným menom', () => {
     CATALOG.filter(item => item.Category === 'Suroviny').forEach(item => {
-        const expected = item.Předmět.startsWith('Látka') ? 'Látka' : item.Předmět;
+        const expected = item.Předmět === 'Látka, vlněná' ? 'Látka' : item.Předmět;
         assert.equal(canonicalMaterial(item.Předmět), expected, item.Předmět);
     });
 });
@@ -254,7 +257,7 @@ test('plán: Dýka s Kovářom 1 a 1 železom + 1 usňou', () => {
     assert.equal(one.maxCraftable, 1);
     assert.deepEqual(one.talent.name, 'Kovář');
     assert.equal(one.talent.die, 0);
-    assert.deepEqual(one.dice, { base: 4, skill: 2, gear: 0, d8: 0, d10: 0, d12: 0 });
+    assert.deepEqual(one.dice, { base: 4, skill: 2, negative: 0, gear: 0, d8: 0, d10: 0, d12: 0 });
     assert.equal(one.modifier, 0);
     assert.equal(one.components.length, 2);
     assert.deepEqual(one.components.map(c => [c.material, c.needPerItem, c.have, c.ok, c.manual]), [
@@ -302,13 +305,13 @@ test('plán: kované železo – postih sa znižuje s úrovňou talentu', () => 
     assert.equal(rank2.modifier, -2);
     assert.equal(rank2.itemBonus, 1);
     assert.equal(rank2.talent.die, 6);
-    assert.deepEqual(rank2.dice, { base: 4, skill: 1, gear: 0, d8: 0, d10: 0, d12: 0 });
+    assert.deepEqual(rank2.dice, { base: 4, skill: 1, negative: 0, gear: 0, d8: 0, d10: 0, d12: 0 });
 
     const rank3 = planCraft({
         char: makeChar({ crafting: 2, talents: { 'Kovář': 3 }, items }), recipe: dagger(), catalog: CATALOG, substitutes: { 0: 'Kované železo' }
     });
     assert.equal(rank3.modifier, -1);
-    assert.deepEqual(rank3.dice, { base: 4, skill: 1, gear: 0, d8: 1, d10: 0, d12: 0 });
+    assert.deepEqual(rank3.dice, { base: 4, skill: 1, negative: 0, gear: 0, d8: 1, d10: 0, d12: 0 });
 
     const rank1 = planCraft({
         char: makeChar({ talents: { 'Kovář': 1 }, items }), recipe: dagger(), catalog: CATALOG, substitutes: { 0: 'Kované železo' }
@@ -380,21 +383,47 @@ test('plán: zlomky, palivo, ručné suroviny, postih pod nulu', () => {
     });
     assert.equal(steel.modifier, -4);
     assert.equal(steel.dice.skill, 0);
-    assert.ok(steel.notes.some(note => note.includes('zbývá 3')));
+    assert.equal(steel.dice.negative, 3);
 });
 
 /* --- Výsledok hodu --- */
 
-test('výsledok: 0 úspechov – nič sa nevyrobí, spáli sa iba palivo', () => {
-    const char = makeChar({ talents: { 'Kovář': 1 }, items: [['Železo', 1], ['Useň', 1], ['Dřevěné uhlí', 2]] });
-    const plan = planCraft({ char, recipe: dagger(), catalog: CATALOG, fuel: 'Dřevěné uhlí' });
+test('výsledok: 0 úspechov zničí suroviny na jeden kus aj palivo (Příručka str. 52)', () => {
+    const char = makeChar({ talents: { 'Kovář': 1 }, items: [['Železo', 3], ['Useň', 2], ['Dřevěné uhlí', 2]] });
+    const plan = planCraft({ char, recipe: dagger(), catalog: CATALOG, quantity: 3, fuel: 'Dřevěné uhlí' });
     const result = applyCraftResult({ char, plan, recipe: dagger(), successes: 0 });
     assert.equal(result.crafted, 0);
-    assert.equal(qtyOf(result.char, 'Železo'), 1);
+    assert.equal(qtyOf(result.char, 'Železo'), 2);
     assert.equal(qtyOf(result.char, 'Useň'), 1);
     assert.equal(qtyOf(result.char, 'Dřevěné uhlí'), 1);
-    assert.deepEqual(result.consumed, [{ material: 'Dřevěné uhlí', units: 1, fuel: true }]);
+    assert.deepEqual(result.consumed, [{ material: 'Železo', units: 1 }, { material: 'Useň', units: 1 }, { material: 'Dřevěné uhlí', units: 1, fuel: true }]);
     assert.equal(named(result.char, 'Dýka').length, 0);
+    assert.match(result.message, /Přišlo nazmar: 1× železo, 1× useň/);
+});
+
+test('výsledok: po neúspechu sa na ten istý predmet čaká týždeň alebo na vyššie Řemesla', () => {
+    const char = { ...makeChar({ talents: { 'Kovář': 1 }, items: [['Železo', 3], ['Useň', 3]] }), day: 10 };
+    const craft = (who, successes) => applyCraftResult({ char: who, plan: planCraft({ char: who, recipe: dagger(), catalog: CATALOG }), recipe: dagger(), successes }).char;
+    const wait = (who) => planCraft({ char: who, recipe: dagger(), catalog: CATALOG }).wait;
+    const failed = craft(char, 0);
+    assert.equal(wait(char), 0);
+    assert.equal(wait(failed), 7);
+    assert.equal(wait({ ...failed, day: 14 }), 3);
+    assert.equal(wait({ ...failed, day: 17 }), 0);
+    assert.equal(wait({ ...failed, skills: { ...failed.skills, crafting: failed.skills.crafting + 1 } }), 0);
+    assert.equal(planCraft({ char: failed, recipe: byName('Plášť'), catalog: CATALOG }).wait, 0);
+    assert.deepEqual(craft(failed, 1).craftFails, {});
+});
+
+test('plán: dvojnásobný čas dá +1, štvornásobný +2 (Příručka str. 53)', () => {
+    const char = makeChar({ talents: { 'Kovář': 2 }, items: [['Železo', 1], ['Useň', 1]] });
+    const plan = (options) => planCraft({ char, recipe: dagger(), catalog: CATALOG, ...options });
+    assert.equal(plan({ pace: 2 }).modifier, 1);
+    assert.equal(plan({ pace: 4 }).modifier, 2);
+    assert.equal(plan({ pace: 4 }).dice.skill, plan({}).dice.skill + 2);
+    assert.equal(plan({ pace: 2 }).timeText, 'jeden den × 2 (víc času)');
+    assert.equal(plan({ pace: 2, quality: 1 }).timeText, 'jeden den × 4 (kvalita, víc času)');
+    assert.equal(plan({ pace: 2, quality: 1 }).modifier, 0);
 });
 
 test('výsledok: 1 úspech vyrobí kus a spotrebuje suroviny, vstup sa nemení', () => {
@@ -481,4 +510,231 @@ test('výsledok: batoh bez prázdnych riadkov, 2× Dýka v jednom stohu', () => 
     assert.equal(daggers.name, 'Dýka');
     assert.equal(daggers.qty, 2);
     assert.equal(daggers.bonus, '+2');
+});
+
+/* --- Domáce pravidlá a talenty skupiny --- */
+
+const brewer = ({ healing = 3, empathy = 4, ...rest } = {}) => {
+    const char = makeChar(rest);
+    return {
+        ...char,
+        attributes: { ...char.attributes, empathy: { current: empathy, max: 5 } },
+        skills: { ...char.skills, healing }
+    };
+};
+
+test('lektvar varí Alchymista hodom na Léčení a z talentu má len jednu kocku', () => {
+    const recipe = byName('Lektvar léčení');
+    const plan = (rank) => planCraft({ char: brewer({ talents: { 'Alchymista': rank } }), recipe, catalog: CATALOG, manualOk: { 0: true }, quantity: 3 });
+    assert.deepEqual([plan(1).roll.skill, plan(1).roll.attribute], ['healing', 'empathy']);
+    assert.deepEqual([plan(1).dice.base, plan(1).dice.skill, plan(1).dice.d8], [4, 3, 0]);
+    assert.deepEqual([plan(2).dice.skill, plan(2).dice.d8], [4, 0]);
+    assert.deepEqual([plan(3).dice.skill, plan(3).dice.d8], [3, 1]);
+    const layman = planCraft({ char: brewer(), recipe, catalog: CATALOG, manualOk: { 0: true } });
+    assert.ok(layman.reasons.includes('Chybí talent: Alchymista'));
+    // Jedna dávka za každý ⚔.
+    const char = brewer({ talents: { 'Alchymista': 1 } });
+    assert.equal(applyCraftResult({ char, plan: plan(1), recipe, successes: 2 }).crafted, 2);
+});
+
+test('jed: Řemesla alebo Léčení, ďalšie úspechy ho zosilnia, alebo sú to ďalšie dávky', () => {
+    const recipe = byName('Smrtelný jed / protijed');
+    const char = brewer({ strength: 2, crafting: 1, talents: { 'Travič': 1 }, items: [['Bylinky', 3]] });
+    const plan = planCraft({ char, recipe, catalog: CATALOG, quantity: 3 });
+    assert.deepEqual([plan.roll.skill, plan.roll.skills, plan.maxCraftable], ['healing', ['crafting', 'healing'], 1]);
+    assert.equal(planCraft({ char, recipe, catalog: CATALOG, skill: 'crafting' }).dice.base, 2);
+    const strong = applyCraftResult({ char, plan, recipe, successes: 3 });
+    assert.equal(qtyOf(strong.char, 'Smrtelný jed (účinnost 5)'), 1);
+    assert.equal(named(strong.char, 'Smrtelný jed (účinnost 5)')[0].price.value, 20);
+    assert.equal(qtyOf(strong.char, 'Bylinky'), 2);
+    assert.equal(qtyOf(applyCraftResult({ char, plan, recipe, successes: 1 }).char, 'Smrtelný jed / protijed'), 1);
+    const doses = planCraft({ char, recipe, catalog: CATALOG, quantity: 3, extra: 'pieces' });
+    assert.equal(qtyOf(applyCraftResult({ char, plan: doses, recipe, successes: 2 }).char, 'Smrtelný jed / protijed'), 2);
+});
+
+test('useň: bez koželužny k6 kusov za ⚔ a neúspech zničí dávku, v koželužni bez hodu', () => {
+    const recipe = byName('Useň');
+    const char = makeChar({ talents: { 'Koželuh': 1 }, items: [['Kožka', 4], ['Kožešina', 4]] });
+    const bare = planCraft({ char, recipe, catalog: CATALOG, quantity: 6 });
+    assert.deepEqual([bare.canCraft, bare.auto, bare.maxCraftable, bare.process.bare], [true, false, 6, 'batch']);
+    const some = applyCraftResult({ char, plan: bare, recipe, successes: 1, random: () => 0.4 });
+    assert.deepEqual([some.crafted, countMaterial(some.char, 'Useň'), countMaterial(some.char, 'Kožešina')], [3, 3, 5]);
+    assert.equal(applyCraftResult({ char, plan: bare, recipe, successes: 2, random: () => 0.9 }).crafted, 6);
+    const ruined = applyCraftResult({ char, plan: bare, recipe, successes: 0 });
+    assert.deepEqual([ruined.crafted, countMaterial(ruined.char, 'Kožešina')], [0, 2]);
+    assert.deepEqual(ruined.char.craftFails, {});
+    const shop = planCraft({ char, recipe, catalog: CATALOG, quantity: 8, workshop: true });
+    assert.deepEqual([shop.auto, shop.timeText, shop.tools], [true, '1 čtvrtden', []]);
+    assert.equal(applyCraftResult({ char, plan: shop, recipe, successes: 1 }).crafted, 8);
+    assert.equal(planCraft({ char: makeChar({ items: [['Kožka', 4]] }), recipe, catalog: CATALOG, workshop: true }).canCraft, false);
+});
+
+test('železo ide bez kovárny po jednom, oceľ bez nej vôbec', () => {
+    const smith = (items) => makeChar({ talents: { 'Kovář': 3 }, items });
+    const iron = planCraft({ char: smith([['Železná ruda', 20]]), recipe: byName('Železo'), catalog: CATALOG, quantity: 20 });
+    assert.deepEqual([iron.maxCraftable, iron.auto], [1, false]);
+    const forge = planCraft({ char: smith([['Železná ruda', 20]]), recipe: byName('Železo'), catalog: CATALOG, quantity: 20, workshop: true });
+    assert.deepEqual([forge.maxCraftable, forge.timeText], [20, '2 čtvrtdny']);
+    const steel = { char: smith([['Kované železo', 5], ['Černé uhlí', 5]]), recipe: byName('Ocel'), catalog: CATALOG, quantity: 5 };
+    assert.ok(planCraft(steel).reasons.some(reason => reason.startsWith('Bez dílny')));
+    assert.deepEqual([planCraft({ ...steel, workshop: true }).canCraft, planCraft({ ...steel, workshop: true }).maxCraftable], [true, 5]);
+});
+
+test('Krejčí zlepší látkovú zbroj za dvojnásobný postih, Koželuh III farbí kožu', () => {
+    const quilted = byName('Prošívanice');
+    const tailor = makeChar({ talents: { 'Krejčí': 3 }, items: [['Látka, vlněná', 6]] });
+    const armor = planCraft({ char: tailor, recipe: quilted, catalog: CATALOG, quality: 2, finish: 'armor' });
+    assert.deepEqual([armor.modifier, armor.itemBonus, armor.priceMultiplier, armor.timeMultiplier], [-4, 2, 1, 4]);
+    const price = planCraft({ char: tailor, recipe: quilted, catalog: CATALOG, quality: 2 });
+    assert.deepEqual([price.modifier, price.itemBonus, price.priceMultiplier], [-2, 0, 4]);
+    assert.equal(named(applyCraftResult({ char: tailor, plan: armor, recipe: quilted, successes: 1 }).char, 'Prošívanice')[0].rating, '5');
+
+    const leather = byName('Kožená zbroj');
+    const tanner = (rank) => makeChar({ talents: { 'Koželuh': rank }, items: [['Useň', 2]] });
+    const dyed = planCraft({ char: tanner(3), recipe: leather, catalog: CATALOG, dye: 'stealth' });
+    assert.deepEqual([dyed.canDye, dyed.modifier], [true, -2]);
+    assert.equal(named(applyCraftResult({ char: tanner(3), plan: dyed, recipe: leather, successes: 1 }).char, 'Kožená zbroj')[0].properties, 'Plížení +1');
+    const novice = planCraft({ char: tanner(2), recipe: leather, catalog: CATALOG, dye: 'stealth' });
+    assert.deepEqual([novice.canDye, novice.dye, novice.modifier], [false, null, 0]);
+});
+
+test('prak vyrobí aj Koželuh', () => {
+    const char = makeChar({ talents: { 'Koželuh': 1 }, items: [['Useň', 1]] });
+    assert.equal(planCraft({ char, recipe: byName('Prak'), catalog: CATALOG }).canCraft, true);
+});
+
+/* --- Čo špeciálna surovina urobí s výrobkom --- */
+
+/* Plán a hotový kus z jednej náhrady; talent a suroviny má postava vždy. */
+const make = (recipeName, material, { talent = 'Kovář', rank = 4, index = 0, ...options } = {}) => {
+    const recipe = byName(recipeName);
+    const plain = parseMaterials(recipe.Suroviny).map(component => [component.options[0].material, 9]);
+    const char = makeChar({ talents: { [talent]: rank }, items: [...plain, [material, 9]] });
+    const plan = planCraft({ char, recipe, catalog: CATALOG, substitutes: { [index]: material }, ...options });
+    return { char, recipe, plan, item: craftedItem(recipe, plan) };
+};
+
+test('ľan a hodváb sú lepšia látka, nie tá istá', () => {
+    const linen = make('Prošívanice', 'Látka, lněná', { talent: 'Krejčí', rank: 2 });
+    assert.deepEqual([linen.plan.canCraft, linen.plan.modifier, linen.item.rating], [true, -2, '4']);
+    assert.ok(make('Prošívanice', 'Látka, lněná', { talent: 'Krejčí', rank: 1 }).plan.reasons.some(reason => reason.includes('Krejčí (úroveň 2)')));
+
+    const silk = make('Prošívanice', 'Látka, hedvábná', { talent: 'Krejčí', rank: 1 });
+    assert.deepEqual([silk.plan.modifier, silk.item.rating, silk.item.weight, silk.item.properties], [-4, '4', 0.5, 'Zimní oblečení, Manipulace +1']);
+    const twice = make('Prošívanice', 'Látka, hedvábná', { talent: 'Krejčí', rank: 1, doubles: { 0: true } });
+    assert.deepEqual([twice.item.rating, twice.plan.maxCraftable, twice.plan.components[0].needTotal], ['5', 0, 12]);
+
+    // Manipulace na nasadenej zbroji sa do hodu pripočíta sama, zabalená nie.
+    const draft = (extra) => resolveDraft(createDraft({ attributes: {}, skills: {}, talents: [], ...extra }, { kind: 'skill', skill: 'manipulation' })).pool.skill;
+    assert.equal(draft({ armor: silk.item }), 1);
+    assert.equal(draft({ inventory: [silk.item] }), 0);
+});
+
+test('olovo, zlato a meď sa na zbraň ani zbroj nehodia, na kalich áno', () => {
+    assert.deepEqual(make('Dýka', 'Olovo').plan.reasons, ['Olovo se nehodí na zbraně']);
+    assert.deepEqual(make('Plátová zbroj', 'Zlato').plan.reasons, ['Zlato se nehodí na zbroj']);
+    assert.deepEqual(make('Páčidlo', 'Olovo').plan.reasons, ['Olovo se nehodí na nářadí']);
+    assert.deepEqual(make('Lžíce', 'Měď').plan.reasons, ['Měď se nehodí na příbory']);
+    assert.deepEqual(make('Šípy, železný hrot', 'Měď').plan.reasons, ['Měď se nehodí na zbraně']);
+    const goblet = make('Kovový kalich', 'Olovo');
+    assert.equal(goblet.plan.canCraft, true);
+    assert.deepEqual([goblet.item.weight, goblet.item.notes], [1, 'Vyrobeno: olovo. U ohně taje.']);
+    assert.ok(make('Kroužková košile', 'Zkamenělá kost').plan.reasons.includes('Zkamenělá kost se hodí jen na zbraně'));
+    assert.ok(make('Kožená zbroj', 'Chitinový plát', { talent: 'Koželuh' }).plan.reasons.includes('Chitinový plát se hodí jen na tvrzenou zbroj'));
+    assert.equal(make('Tvrzená kožená zbroj', 'Chitinový plát', { talent: 'Koželuh' }).item.rating, '6');
+
+    // Ponuka v dielni ich ani neukáže.
+    const char = makeChar({ items: [['Olovo', 1], ['Ocel', 1]] });
+    assert.deepEqual(findSubstitutes(char, 'Železo', CATALOG, dagger()).map(({ material }) => material), ['Ocel']);
+    assert.deepEqual(findSubstitutes(char, 'Železo', CATALOG, byName('Kovový kalich')).map(({ material }) => material), ['Olovo', 'Ocel']);
+});
+
+test('ponuka surovín ukazuje postih, ktorý sa naozaj ráta', () => {
+    const recipe = byName('Plášť');
+    [[1, 6], [2, 5], [3, 4]].forEach(([rank, penalty]) => {
+        const char = makeChar({ talents: { Krejčí: rank }, items: [['Pavoučí hedvábí', 2]] });
+        const plan = planCraft({ char, recipe, catalog: CATALOG, substitutes: { 0: 'Pavoučí hedvábí' } });
+        const [offer] = findSubstitutes(char, 'Látka', CATALOG, recipe, plan.talent);
+        assert.deepEqual([offer.effect.penalty, plan.substitutes[0].penalty], [penalty, penalty]);
+    });
+});
+
+test('vzácne kovy menia zranenie, váhu, Manipulaci aj postih', () => {
+    const meteor = make('Dýka', 'Meteoritové železo').item;
+    assert.deepEqual([meteor.bonus, meteor.damage, meteor.weight], ['+2', '2', 1]);
+    const crucible = make('Dýka', 'Kelímková ocel');
+    assert.deepEqual([crucible.plan.modifier, crucible.item.bonus, crucible.item.properties.endsWith('Manipulace +1')], [-4, '+3', true]);
+    assert.equal(materialEffect(byName('Kelímková ocel'), CATALOG).replaces, 'Železo');
+
+    // Pravostříbro: v zbrani k8, v zbroji polovica železa, ľahšia a o postih menej.
+    const silverBlade = make('Dýka', 'Meteoritové stříbro (Pravostříbro)').item;
+    assert.equal(artifactDie(silverBlade), 8);
+    const plate = make('Plátová zbroj', 'Meteoritové stříbro (Pravostříbro)');
+    assert.deepEqual([plate.item.rating, plate.item.weight, plate.item.properties, artifactDie(plate.item)], ['8', 1.5, 'MRŠTNOST -1', 0]);
+    assert.deepEqual(plate.plan.components.map(({ needTotal, rest }) => [needTotal, rest.material, rest.needTotal]), [[3, 'Železo', 3]]);
+    const { char } = applyCraftResult({ char: plate.char, plan: plate.plan, recipe: plate.recipe, successes: 1 });
+    assert.deepEqual([qtyOf(char, 'Meteoritové stříbro (Pravostříbro)'), qtyOf(char, 'Železo')], [6, 6]);
+
+    const spider = make('Prošívanice', 'Pavoučí hedvábí', { talent: 'Krejčí' }).item;
+    assert.deepEqual([spider.rating, spider.weight, artifactDie(spider)], ['2', 0, 8]);
+    const thick = make('Balvát (prošívaná čapka)', 'Pavoučí hedvábí', { talent: 'Krejčí', doubles: { 0: true } });
+    assert.deepEqual([thick.item.rating, thick.item.weight, thick.plan.components[0].needTotal], ['1', 1, 2]);
+    // Trolí useň pridá len zbroji.
+    assert.equal(make('Dýka', 'Trolí useň', { talent: 'Koželuh' }).plan.itemBonus, 0);
+    assert.equal(make('Kroužková košile', 'Trolí useň', { talent: 'Koželuh' }).item.rating, '7');
+});
+
+test('lukár nahradí kosťou pol železa a z kostí vyrobí aj zbraň nablízko', () => {
+    const { plan, item } = make('Dýka', 'Kost', { talent: 'Lukař', rank: 1 });
+    assert.equal(plan.canCraft, true);
+    assert.deepEqual([plan.components[0].needPerItem, plan.components[0].rest.needPerItem], [0.25, 0.25]);
+    assert.match(item.notes, /Slabá/);
+    const lonely = planCraft({ char: makeChar({ talents: { 'Lukař': 1 }, items: [['Železo', 1], ['Useň', 1]] }), recipe: dagger(), catalog: CATALOG });
+    assert.ok(lonely.reasons.some(reason => reason.startsWith('Chybí talent')));
+});
+
+test('artefaktová kocka predmetu padá s ním a jej jednotka mu neublíži', () => {
+    const sword = createItem({ name: 'Dračí tesák', kind: 'weapon', bonus: '+1', bonusMax: '+1', damage: '2', properties: 'sečná, artefaktová kostka k8' });
+    const char = { attributes: { strength: { current: 3, max: 3 } }, skills: { melee: 2 }, talents: [], weapons: [sword], inventory: [] };
+    const pool = (weapon) => resolveDraft(createDraft({ ...char, weapons: [weapon] }, { kind: 'attack', weaponIndex: 0, attack: 'slash' })).pool;
+    assert.deepEqual([pool(sword).gear, pool(sword).artifacts], [1, [8]]);
+    assert.deepEqual(pool({ ...sword, bonus: '0' }).artifacts, []);
+    assert.equal(artifactDie({ kind: 'weapon', properties: 'K10' }), 10);
+    assert.equal(artifactDie({ kind: 'weapon', properties: 'bok80, k6' }), 0);
+
+    const armored = { armor: createItem({ name: 'Dračí zbroj', kind: 'armor', rating: '2', ratingMax: '2', properties: 'k8' }) };
+    assert.deepEqual(armorDice(armored, { doubled: true }), { worn: 4, artifacts: [8], natural: 0 });
+    assert.deepEqual(armorDice(armored, { ignore: true }).artifacts, []);
+    const hit = resolveArmor({ damage: 4, values: [6, 2], artifactValues: [8], ratingTotal: 2 });
+    assert.deepEqual([hit.absorbed, hit.penetrated, hit.wear], [3, 1, 0]);
+    assert.equal(resolveArmor({ damage: 1, values: [2], artifactValues: [1], ratingTotal: 2 }).wear, 0);
+});
+
+test('lepší nástroj pridá do hodu o kocku viac', () => {
+    const { item } = make('Páčidlo', 'Ocel');
+    assert.deepEqual([item.bonus, item.bonusMax], ['4', '4']);
+    assert.equal(toolsFor({ inventory: [item] }, { skill: 'might', activity: 'pry' }, () => 'Bonus +2 při hodu na Svaly při páčení.')[0].dice, 4);
+});
+
+test('sklo: hod o dva ťažší aj v kovárni, po jednom za čtvrtden', () => {
+    const recipe = byName('Sklo');
+    const char = makeChar({ crafting: 3, talents: { 'Kovář': 1 }, items: [['Kámen', 5], ['Koks', 1]] });
+    assert.ok(planCraft({ char, recipe, catalog: CATALOG }).reasons.some(reason => reason.includes('Bez dílny')));
+    const plan = planCraft({ char, recipe, catalog: CATALOG, workshop: true, quantity: 4, fuel: 'Koks' });
+    assert.deepEqual([plan.auto, plan.modifier, plan.maxCraftable, plan.timeText], [false, 0, 1, '1 čtvrtden']);
+    assert.equal(planCraft({ char, recipe, catalog: CATALOG, workshop: true }).dice.skill, 1);
+    const done = applyCraftResult({ char, plan, recipe, successes: 3 });
+    assert.deepEqual([done.crafted, qtyOf(done.char, 'Sklo'), qtyOf(done.char, 'Kámen'), qtyOf(done.char, 'Koks')], [1, 1, 4, 0]);
+    const failed = applyCraftResult({ char, plan, recipe, successes: 0 });
+    assert.deepEqual([failed.crafted, qtyOf(failed.char, 'Kámen')], [0, 4]);
+});
+
+test('vlastnosti surovín hovoria to isté čo Zboží', () => {
+    const says = {
+        'Olovo': /u ohně taje/, 'Trpasličí ocel': /vůči rzi/, 'Meteoritový bronz (Hvězdný bronz)': /Jed 6.*opravě/, 'Meteoritové zlato (Elyrium)': /hoď na bonus.*o 1 za úspěch/,
+        'Kost': /lukař/, 'Živé dřevo': /na slunci a není zima.*1 za den/, 'Uhlíkaté dřevo': /\+2 při hodech na uhašení/, 'Chladné dřevo': /\+2 při hodech na uhašení.*na dotek/,
+        'Zlovolné dřevo': /Jed 3.*opravě/, 'Dřevo z enta': /\+4 při výrobě a opravě, pokud je dřevo namočené/
+    };
+    assert.deepEqual(Object.keys(says).sort(), Object.keys(MATERIAL_TRAITS).sort());
+    Object.entries(says).forEach(([name, pattern]) => assert.match(byName(name).Účinek || byName(name).Efekt, pattern, name));
 });

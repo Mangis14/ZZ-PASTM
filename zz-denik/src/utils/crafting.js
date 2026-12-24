@@ -1,450 +1,58 @@
-/* Výroba (crafting) – čistá logika bez Reactu.
-   Parsovanie surovín a talentov z katalógu, efekty špeciálnych surovín,
-   plán výroby (čo chýba, kocky, postihy, bonus predmetu) a zápis výsledku
-   hodu do postavy. Pravidlá: NAVRH-VYROBA.md, sekcie 2 a 4.
+/* Výroba (crafting) – čistá logika bez Reactu: plán výroby (čo chýba, kocky,
+   postihy, bonus predmetu) a zápis výsledku hodu do postavy. Suroviny a ich
+   účinky sú v materials.js. Poradie pravidiel: domáce, talenty skupiny, Příručka.
 
    Importy iba s príponou .js, aby sa modul dal testovať priamo v Node. */
-import { createItem, isEmptyItem, itemFromCatalog, putInInventory, usesRating } from './gear.js';
-import { parseGearValue } from './items.js';
+import { SKILLS } from '../rules/attributes.js';
+import { rollDie } from '../rules/dice.js';
+import { addStores, craftsmanFor, homeOf, homeWorkshops, stands } from '../rules/stronghold.js';
+import { parseToolBonus } from '../rules/tools.js';
+import { counted, craftTime } from './format.js';
+import { createItem, isEmptyItem, itemFromCatalog, kindForCatalogItem, putInInventory, usesRating } from './gear.js';
+import { itemQty, parseGearValue } from './items.js';
+import {
+    canonicalMaterial, catalogItemForMaterial, catalogList, charTalentRank, fitMaterial, isBlank, lowerFirst, MATERIAL_TRAITS, materialEffect,
+    misfitText, parseMaterialEffect, parseMaterials, parseTalentRequirement, QUALITY_BONUS_TALENTS, QUALITY_PRICE_TALENTS, recipeName, sayMaterial,
+    splitTopLevel, talentDie, talentRankFor
+} from './materials.js';
+import { getPoisonType, venomOf } from './poisons.js';
 import { normalizeSearchText } from './search.js';
 
-const EMPTY_VALUES = ['', '-', '–', '—'];
-const isBlank = (value) => EMPTY_VALUES.includes(String(value ?? '').trim());
-const stripParens = (value) => String(value ?? '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-
-/* --- Suroviny: názvy a skloňovanie --- */
-
-/* Kanonický názov → tvary, ktoré sa vyskytujú v katalógu (s diakritikou).
-   Porovnáva sa bez diakritiky; kanonický názov je vždy tiež tvarom. */
-export const MATERIAL_ALIASES = {
-    // Základné suroviny
-    'Železná ruda': ['železná ruda', 'železné rudy', 'železnou rudu'],
-    'Železo': ['železo', 'železa', 'želez', 'železem'],
-    'Stříbro': ['stříbro', 'stříbra'],
-    'Zlato': ['zlato', 'zlata'],
-    'Kámen': ['kámen', 'kamene', 'kameny', 'kamenů', 'kamen'],
-    'Sklo': ['sklo', 'skla'],
-    'Dřevo': ['dřevo', 'dřeva', 'dřev'],
-    'Useň': ['useň', 'usně', 'usní', 'usni'],
-    'Látka': ['látka', 'látky', 'látek', 'látku', 'látce', 'látka, vlněná', 'látka, lněná', 'látka, hedvábná',
-        'látka vlněná', 'látka lněná', 'látka hedvábná'],
-    'Vlna': ['vlna', 'vlny', 'vlnu'],
-    'Len': ['len', 'lnu', 'lny'],
-    'Obilí': ['obilí'],
-    'Maso': ['maso', 'masa'],
-    'Kožešina': ['kožešina', 'kožešiny', 'kožešin', 'kožešinu'],
-    'Mouka': ['mouka', 'mouky'],
-    'Plodiny': ['plodiny', 'plodina', 'plodin'],
-    'Ryby': ['ryby', 'ryba', 'ryb'],
-    'Chleba': ['chleba', 'chleb'],
-    'Lůj': ['lůj', 'loje', 'loj'],
-    'Bylinky': ['bylinky', 'bylinka', 'bylinek', 'bylin'],
-    'Mléko': ['mléko', 'mléka'],
-    'Sušené jídlo': ['sušené jídlo'],
-    'Med': ['med', 'medu', 'medem'],
-    'Vosk': ['vosk', 'vosku'],
-    'Sůl': ['sůl', 'soli'],
-    // Výrobky zo Zboží, ktoré sa používajú ako surovina
-    'Lepidlo': ['lepidlo', 'lepidla'],
-    'Pergamen': ['pergamen', 'pergamenů', 'pergameny', 'pergamenu'],
-    // Špeciálne suroviny
-    'Lepená tvrzená useň': ['lepená tvrzená useň', 'lepené tvrzené usně'],
-    'Skleněná kompozitní useň': ['skleněná kompozitní useň'],
-    'Palivové dřevo': ['palivové dřevo', 'palivového dřeva'],
-    'Dřevěné uhlí': ['dřevěné uhlí', 'dřevěného uhlí'],
-    'Černé uhlí': ['černé uhlí', 'černého uhlí'],
-    'Koks': ['koks', 'koksu'],
-    'Olovo': ['olovo', 'olova'],
-    'Měď': ['měď', 'mědi'],
-    'Bronz / Mosaz': ['bronz', 'bronzu', 'mosaz', 'mosazi'],
-    'Cín / Zinek': ['cín', 'zinek'],
-    'Kované železo': ['kované železo', 'kovaného železa'],
-    'Ocel': ['ocel', 'oceli'],
-    'Vzácné minerály': ['vzácné minerály', 'vzácných minerálů', 'vzácný minerál'],
-    'Kelímková ocel': ['kelímková ocel'],
-    'Trpasličí ocel': ['trpasličí ocel'],
-    'Poskvrněné maso': ['poskvrněné maso', 'poskvrněná masa', 'poskvrněného masa'],
-    'Mog z démona': ['mog z démona'],
-    'Kůže monstra': ['kůže monstra'],
-    'Useň z monstra': ['useň z monstra'],
-    'Trolí kůže': ['trolí kůže'],
-    'Trolí useň': ['trolí useň'],
-    'Kamenná kůže': ['kamenná kůže'],
-    'Dračí kůže': ['dračí kůže'],
-    'Dračí useň': ['dračí useň'],
-    'Dračí šupiny': ['dračí šupiny'],
-    'Šupiny drakoještěra': ['šupiny drakoještěra'],
-    'Hrubý chitin': ['hrubý chitin'],
-    'Chitinový plát': ['chitinový plát'],
-    'Pavoučí žláza': ['pavoučí žláza', 'pavoučí žlázy'],
-    'Pavoučí hedvábí': ['pavoučí hedvábí'],
-    'Meteoritové železo': ['meteoritové železo', 'meteorit. železo', 'meteoritového železa'],
-    'Meteoritová ocel': ['meteoritová ocel'],
-    'Meteoritový bronz (Hvězdný bronz)': ['meteoritový bronz', 'hvězdný bronz'],
-    'Meteoritové stříbro (Pravostříbro)': ['meteoritové stříbro', 'pravostříbro'],
-    'Meteoritové zlato (Elyrium)': ['meteoritové zlato', 'elyrium'],
-    'Ruda cinabaritu': ['ruda cinabaritu'],
-    'Rtuť': ['rtuť', 'rtuti'],
-    'Roh': ['roh', 'rohu', 'rohy', 'zvířecí roh'],
-    'Roh monstra': ['roh monstra'],
-    'Obří vlas': ['obří vlas', 'obří vlasy'],
-    'Kost': ['kost', 'kosti'],
-    'Zkamenělá kost': ['zkamenělá kost'],
-    'Pazourek': ['pazourek', 'pazourku'],
-    'Obsidián': ['obsidián', 'obsidiánu'],
-    'Zkamenělé dřevo': ['zkamenělé dřevo'],
-    'Luxusní zkamenělé dřevo': ['luxusní zkamenělé dřevo'],
-    'Živé dřevo': ['živé dřevo'],
-    'Uhlíkaté dřevo': ['uhlíkaté dřevo'],
-    'Zlovolné dřevo': ['zlovolné dřevo'],
-    'Chladné dřevo': ['chladné dřevo'],
-    'Stříbrné dřevo': ['stříbrné dřevo'],
-    'Zlaté dřevo': ['zlaté dřevo'],
-    'Železodřevo': ['železodřevo', 'železodřeva'],
-    'Starodávné dřevo': ['starodávné dřevo', 'starodávného dřeva'],
-    'Kamenodřevo': ['kamenodřevo'],
-    'Dřevo z enta': ['dřevo z enta'],
-    'Pryskyřice / míza': ['pryskyřice', 'míza'],
-    'Sušená řasa': ['sušená řasa'],
-    'Svítivá řasa': ['svítivá řasa'],
-    'Cihly': ['cihly', 'cihla', 'cihel']
-};
-
-const lowerExact = (value) => String(value ?? '').normalize('NFC').toLocaleLowerCase('cs').replace(/\s+/g, ' ').trim();
-
-/* Dve tabuľky: presná (s diakritikou, napr. „měď“ ≠ „med“) a bez diakritiky. */
-const EXACT_ALIASES = new Map();
-const NORMALIZED_ALIASES = new Map();
-Object.entries(MATERIAL_ALIASES).forEach(([canonical, forms]) => {
-    [canonical, stripParens(canonical), ...forms].forEach(form => {
-        const exact = lowerExact(form);
-        if (!EXACT_ALIASES.has(exact)) EXACT_ALIASES.set(exact, canonical);
-        const normalized = normalizeSearchText(form);
-        if (normalized && !NORMALIZED_ALIASES.has(normalized)) NORMALIZED_ALIASES.set(normalized, canonical);
-    });
-});
-
-/* Množstvo na začiatku textu: „1/2“, „½“, „1,5“, „2×“, „4x“. */
-const QTY_PATTERN = /^\s*(\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[½¼¾⅓⅔])\s*(?:[×x](?=\s|$))?\s*/i;
-const UNICODE_FRACTIONS = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
-
-const parseQtyToken = (token) => {
-    const clean = token.replace(/\s+/g, '');
-    if (UNICODE_FRACTIONS[clean] !== undefined) return UNICODE_FRACTIONS[clean];
-    if (clean.includes('/')) {
-        const [a, b] = clean.split('/').map(Number);
-        return b ? a / b : null;
-    }
-    const number = Number(clean.replace(',', '.'));
-    return Number.isFinite(number) ? number : null;
-};
-
-/* „1/2 železa“ → { qty: 0.5, rest: 'železa' }; bez čísla qty = null. */
-const splitQty = (text) => {
-    const source = String(text ?? '').trim();
-    const match = source.match(QTY_PATTERN);
-    if (!match || match[0].trim() === '') return { qty: null, rest: source };
-    const qty = parseQtyToken(match[1]);
-    return { qty, rest: source.slice(match[0].length).trim() };
-};
-
-/* Text → kanonický názov suroviny alebo null. Zhoda celého textu (bez množstva
-   a zátvoriek), aby „Hudební roh“ či „Zvětšovací sklo“ nepočítali ako surovina. */
-export const canonicalMaterial = (text) => {
-    const { rest } = splitQty(text);
-    const label = stripParens(rest).replace(/[.;:]+$/, '').trim();
-    if (!label) return null;
-    const exact = EXACT_ALIASES.get(lowerExact(label));
-    if (exact) return exact;
-    const normalized = normalizeSearchText(label);
-    if (NORMALIZED_ALIASES.has(normalized)) return NORMALIZED_ALIASES.get(normalized);
-    // „Látka, vlněná“ a podobné názvy v batohu: časť pred čiarkou.
-    if (label.includes(',')) {
-        const head = label.split(',')[0].trim();
-        return EXACT_ALIASES.get(lowerExact(head)) || NORMALIZED_ALIASES.get(normalizeSearchText(head)) || null;
-    }
-    return null;
-};
-
-/* Rozdelí text podľa oddeľovača, ale nie vo vnútri zátvoriek. */
-const splitTopLevel = (text, separator) => {
-    const parts = [];
-    let depth = 0;
-    let current = '';
-    for (let index = 0; index < text.length; index += 1) {
-        const char = text[index];
-        if (char === '(') depth += 1;
-        if (char === ')') depth = Math.max(0, depth - 1);
-        if (depth === 0) {
-            const length = separator(text, index);
-            if (length > 0) {
-                parts.push(current);
-                current = '';
-                index += length - 1;
-                continue;
-            }
-        }
-        current += char;
-    }
-    parts.push(current);
-    return parts.map(part => part.trim()).filter(Boolean);
-};
-
-const isDigit = (char) => /\d/.test(char || '');
-
-/* Zložky: čiarka (nie v „1,5“), samostatné „ + “. */
-const componentSeparator = (text, index) => {
-    const char = text[index];
-    if (char === ',' && !(isDigit(text[index - 1]) && isDigit(text[index + 1]))) return 1;
-    if (char === ' ' && text.slice(index, index + 3) === ' + ') return 3;
-    return 0;
-};
-
-/* Alternatívy: „ nebo “, „|“, „/“ (nie v zlomku „1/2“). */
-const optionSeparator = (text, index) => {
-    const char = text[index];
-    if (char === '|') return 1;
-    if (char === '/' && !(isDigit(text[index - 1]) && isDigit(text[index + 1]))) return 1;
-    const match = text.slice(index).match(/^\s+nebo\s+/i);
-    return match ? match[0].length : 0;
-};
-
-const RELATIVE_CLAUSE = /^(které|který|která|kterou|jež|jenž|jejichž)(?=\s|$)/i;
-
-const parseOptions = (raw) => {
-    const pieces = splitTopLevel(raw, optionSeparator).map(piece => {
-        const { qty, rest } = splitQty(piece);
-        return { qty, label: rest || piece };
-    });
-    const inherited = pieces.find(piece => piece.qty !== null)?.qty ?? 1;
-    // Žiadna alternatíva nie je známa surovina (próza lektvarov) → jedno ručné políčko.
-    if (pieces.length > 1 && pieces.every(piece => !canonicalMaterial(piece.label))) {
-        const { qty, rest } = splitQty(raw);
-        return [{ material: null, label: rest || raw, qty: qty ?? 1, explicitQty: qty !== null }];
-    }
-    return pieces.map(piece => ({
-        material: canonicalMaterial(piece.label),
-        label: piece.label,
-        qty: piece.qty ?? inherited,
-        explicitQty: piece.qty !== null
-    }));
-};
-
-const publicOption = ({ material, label, qty }) => ({ material, label, qty });
-
-/* Text surovín → [{ raw, options: [{ material, label, qty }] }]. */
-export const parseMaterials = (text) => {
-    if (isBlank(text)) return [];
-    const segments = splitTopLevel(String(text), componentSeparator);
-    const components = [];
-    segments.forEach(segment => {
-        const previous = components[components.length - 1];
-        // „…, které umí regenerovat“ patrí k predchádzajúcej zložke.
-        if (previous && RELATIVE_CLAUSE.test(segment)) {
-            previous.raw = `${previous.raw}, ${segment}`;
-            previous.options = parseOptions(previous.raw);
-            return;
-        }
-        const options = parseOptions(segment);
-        // „1 maso, ryba nebo plodiny“ = výber z troch: zlúči sa s predchádzajúcou zložkou.
-        if (previous && options.length > 1 && options.every(option => !option.explicitQty)
-            && previous.options.length === 1 && previous.options[0].explicitQty && previous.options[0].material
-            && options.every(option => option.material)) {
-            previous.raw = `${previous.raw}, ${segment}`;
-            previous.options = [
-                previous.options[0],
-                ...options.map(option => ({ ...option, qty: previous.options[0].qty }))
-            ];
-            return;
-        }
-        components.push({ raw: segment, options });
-    });
-    return components.map(component => ({ raw: component.raw, options: component.options.map(publicOption) }));
-};
-
-/* --- Talenty --- */
-
-export const CRAFTING_TALENTS = [
-    'Kovář', 'Koželuh', 'Krejčí', 'Lukař', 'Tesař', 'Stavitel', 'Kuchař', 'Travič',
-    'Zámečník', 'Alchymista', 'Stopař', 'Průzkumník', 'Cesta písně'
-];
-/* Talenty, pri ktorých sa dá zvýšiť kvalita (Krejčí cenou namiesto bonusu). */
-export const QUALITY_BONUS_TALENTS = ['Kovář', 'Koželuh', 'Lukař', 'Tesař'];
-export const QUALITY_PRICE_TALENTS = ['Krejčí'];
-
-const TALENT_BY_KEY = new Map(CRAFTING_TALENTS.map(name => [normalizeSearchText(name), name]));
-const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5 };
-
-const parseTalentPiece = (piece) => {
-    let minRank = 1;
-    let name = piece.trim();
-    const level = name.match(/\((?:úroveň|uroven|úr\.?)\s*(\d+)\)/i);
-    if (level) {
-        minRank = Number(level[1]);
-        name = name.replace(level[0], '').trim();
-    }
-    const roman = name.match(/\s+(i{1,3}|iv|v)\.?$/i);
-    if (roman && TALENT_BY_KEY.has(normalizeSearchText(name.slice(0, roman.index)))) {
-        minRank = ROMAN[roman[1].toLowerCase()];
-        name = name.slice(0, roman.index).trim();
-    }
-    const known = TALENT_BY_KEY.get(normalizeSearchText(name));
-    return known ? { talent: { name: known, minRank } } : { tool: piece.trim() };
-};
-
-/* „Koželuh (úroveň 2), Koželužna“ → { talents: [{ name: 'Koželuh', minRank: 2 }], tools: ['Koželužna'] } */
-export const parseTalentRequirement = (text) => {
-    const result = { talents: [], tools: [] };
-    if (isBlank(text)) return result;
-    const separator = (source, index) => {
-        if (source[index] === ',' || source[index] === '/') return 1;
-        const match = source.slice(index).match(/^\s+nebo\s+/i);
-        return match ? match[0].length : 0;
-    };
-    splitTopLevel(String(text), separator).forEach(piece => {
-        if (isBlank(piece)) return;
-        const parsed = parseTalentPiece(piece);
-        if (parsed.talent) {
-            if (!result.talents.some(talent => talent.name === parsed.talent.name)) result.talents.push(parsed.talent);
-        } else {
-            result.tools.push(parsed.tool);
-        }
-    });
-    return result;
-};
-
-/* Úroveň talentu postavy podľa mena alebo id (bez diakritiky); 0 = nemá. */
-export const charTalentRank = (char, name) => {
-    const key = normalizeSearchText(name);
-    return (char?.talents || []).reduce((best, talent) => {
-        const matches = normalizeSearchText(talent?.name) === key || normalizeSearchText(talent?.id) === key;
-        return matches ? Math.max(best, Math.max(0, Number(talent.rank) || 0)) : best;
-    }, 0);
-};
-
-/* Najlepší talent postavy z požiadavky (stačí jeden z uvedených).
-   Prednosť má talent, ktorý spĺňa požadovanú úroveň. */
-export const talentRankFor = (char, requirement) => {
-    const parsed = typeof requirement === 'string' || !requirement ? parseTalentRequirement(requirement) : requirement;
-    let best = { name: null, rank: 0, meets: false };
-    (parsed.talents || []).forEach(({ name, minRank = 1 }) => {
-        const rank = charTalentRank(char, name);
-        if (rank <= 0) return;
-        const meets = rank >= minRank;
-        if (!best.name || (meets && !best.meets) || (meets === best.meets && rank > best.rank)) {
-            best = { name, rank, meets };
-        }
-    });
-    return { name: best.name, rank: best.rank };
-};
-
-/* Vylepšená výroba: iba jedna kocka talentu (nahrádza sa, nesčíta). */
-export const talentDie = (rank) => {
-    const value = Number(rank) || 0;
-    if (value <= 1) return 0;
-    if (value === 2) return 6;
-    if (value === 3) return 8;
-    if (value === 4) return 10;
-    return 12;
-};
-
-/* --- Efekty špeciálnych surovín --- */
-
-const EFFECT_PATTERNS = {
-    replaces: /(?:nahrazuje|nahradit)\s+(?:všechno\s+|½\s+|1\/2\s+)?([\p{L}]+)/iu,
-    usedAs: /(?:použit|použita|použito)\s+jako\s+([\p{L}]+)/iu,
-    penalty: /[-−–]\s*(\d+)\s+při\s+výrob\p{L}*(?:\s+\p{L}+)?(?:\s*\(snižuje se s úrovní talentu\))?/iu,
-    noPenalty: /žádný\s+postih\s+při\s+výrob\p{L}*/iu,
-    rollBonus: /(?:bonus\s+)?\+\s*(\d+)\s+při\s+(?:výrob\p{L}*|hodu\s+na\s+řemesla)/iu,
-    itemBonusDie: /přidá\s+(?:bonus\s+)?\+?\s*k(\d+)(?:\s+k\s+předmětu)?/iu,
-    itemBonus: /přidá\s+(?:bonus\s+)?\+\s*(\d+)\s+(?:bonus\s+)?k[e]?\s+(?:předmětu|zbroji|bonusu)/iu,
-    itemBonusAlt: /bonus\s+předmětu\s+\+\s*(\d+)/iu,
-    talentCan: /([\p{L}]+)\s+dokáže\s+nahradit/iu,
-    fuel: /při\s+hodu\s+na\s+řemesla/iu
-};
-
-/* Efekt špeciálnej suroviny z katalógu (legacy tvar). */
-export const parseMaterialEffect = (catalogItem) => {
-    const text = String(catalogItem?.Efekt || catalogItem?.Účinek || catalogItem?.effect || '').trim();
-    const result = {
-        replaces: null, penalty: 0, itemBonus: 0, itemBonusDie: 0, rollBonus: 0,
-        fuel: false, requiredTalent: null, notes: ''
-    };
-    const requirement = parseTalentRequirement(catalogItem?.['Talent/nářadí'] || catalogItem?.Talent || '');
-    if (requirement.talents.length > 0) result.requiredTalent = { ...requirement.talents[0] };
-    if (!text) return result;
-
-    let leftover = text;
-    const take = (pattern) => {
-        const match = leftover.match(pattern);
-        if (match) leftover = leftover.replace(match[0], ' ');
-        return match;
-    };
-
-    const talentCan = text.match(EFFECT_PATTERNS.talentCan);
-    if (talentCan) {
-        const known = TALENT_BY_KEY.get(normalizeSearchText(talentCan[1]));
-        if (known && !result.requiredTalent) result.requiredTalent = { name: known, minRank: 1 };
-    }
-    const replaces = take(EFFECT_PATTERNS.replaces) || take(EFFECT_PATTERNS.usedAs);
-    if (replaces) result.replaces = canonicalMaterial(replaces[1]);
-    const penalty = take(EFFECT_PATTERNS.penalty);
-    if (penalty) result.penalty = Number(penalty[1]);
-    take(EFFECT_PATTERNS.noPenalty);
-    const rollBonus = take(EFFECT_PATTERNS.rollBonus);
-    if (rollBonus) {
-        result.rollBonus = Number(rollBonus[1]);
-        result.fuel = EFFECT_PATTERNS.fuel.test(rollBonus[0]);
-    }
-    const die = take(EFFECT_PATTERNS.itemBonusDie);
-    if (die) result.itemBonusDie = Number(die[1]);
-    const bonus = take(EFFECT_PATTERNS.itemBonus) || take(EFFECT_PATTERNS.itemBonusAlt);
-    if (bonus) result.itemBonus = Number(bonus[1]);
-
-    // Čo sa nepodarilo rozpoznať (obmedzenia, váha, jed…), ostane v poznámke celé.
-    const FILLER = new Set(['může', 'být', 'při', 'výrobě', 'ale', 'a']);
-    const rest = (leftover.toLocaleLowerCase('cs').match(/[\p{L}\d]+/gu) || []).filter(word => !FILLER.has(word));
-    if (rest.length > 0) result.notes = text;
-    return result;
-};
+export * from './materials.js';
 
 /* --- Batoh --- */
 
-const itemQty = (item) => Math.max(1, Math.floor(Number(item?.qty) || 1));
-
-/* Počet jednotiek suroviny v batohu (súčet stohov so zhodným názvom). */
+/* Počet jednotiek suroviny v batohu (súčet stohov so zhodným názvom). Doma
+   v tvrzi sa ráta aj to, čo je v sklade. */
 export const countMaterial = (char, material) => {
     if (!material) return 0;
     return (char?.inventory || []).reduce((sum, item) => (
         !isEmptyItem(item) && canonicalMaterial(item.name) === material ? sum + itemQty(item) : sum
-    ), 0);
+    ), Math.floor(Number(homeOf(char)?.stores?.[material]) || 0));
 };
 
-const catalogList = (catalog) => {
-    if (Array.isArray(catalog)) return catalog;
-    if (catalog && typeof catalog === 'object') return Object.values(catalog).flat().filter(Boolean);
-    return [];
+/* Postih za lepší materiál ubúda s každým stupňom talentu nad ten, ktorý si pýta. */
+const easedPenalty = (char, effect, penalty, talent) => {
+    const needed = effect.requiredTalent;
+    const above = needed ? charTalentRank(char, needed.name) - needed.minRank : talent?.name ? talent.rank - 1 : 0;
+    return Math.max(0, penalty - Math.max(0, above));
 };
 
-const catalogItemForMaterial = (catalog, material) => (
-    catalogList(catalog).find(item => item?.Category === 'Suroviny' && canonicalMaterial(item.Předmět) === material)
-    || catalogList(catalog).find(item => canonicalMaterial(item?.Předmět) === material)
-    || null
-);
-
-/* Špeciálne suroviny v batohu, ktoré nahrádzajú danú surovinu. */
-export const findSubstitutes = (char, material, catalog) => {
+/* Špeciálne suroviny v batohu, ktoré nahrádzajú danú surovinu. S receptom len
+   tie, čo sa naň hodia, a s účinkom práve na túto vec. */
+export const findSubstitutes = (char, material, catalog, recipe = null, talent = null) => {
     if (!material) return [];
     const seen = new Set();
     return catalogList(catalog).flatMap(item => {
         const name = canonicalMaterial(item?.Předmět);
         if (!name || name === material || seen.has(name)) return [];
-        const effect = parseMaterialEffect(item);
-        if (effect.replaces !== material) return [];
+        const full = materialEffect(item, catalog);
+        if (full.replaces !== material) return [];
         const available = countMaterial(char, name);
         if (available <= 0) return [];
         seen.add(name);
-        return [{ material: name, available, effect }];
+        const effect = recipe ? fitMaterial(full, recipe) : full;
+        return effect ? [{ material: name, available, effect: { ...effect, penalty: easedPenalty(char, full, effect.penalty, talent) } }] : [];
     });
 };
 
@@ -468,32 +76,111 @@ export const findFuels = (char, catalog) => {
 /* Jednotky na n kusov: zlomky sa sčítajú a zaokrúhlia nahor. */
 export const unitsFor = (needPerItem, count) => Math.ceil(needPerItem * count - 1e-9);
 
-const lowerFirst = (value) => (value ? value.charAt(0).toLocaleLowerCase('cs') + value.slice(1) : value);
 const QUALITY_TIME = { 0: 1, 1: 2, 2: 4 };
+/* Pečlivá práca (Příručka str. 53): dvojnásobný čas +1, štvornásobný +2. */
+export const EXTRA_TIME = { 1: 0, 2: 1, 4: 2 };
+export const RETRY_DAYS = 7;
+
+/* Po nevydarenej výrobe čaká ten istý predmet týždeň alebo na vyššie Řemesla
+   (Příručka str. 52). Vráti počet dní, ktoré ešte ostávajú. */
+export const craftWait = (char, recipe) => {
+    const failed = char?.craftFails?.[recipeName(recipe)];
+    if (!failed || (Number(char?.skills?.crafting) || 0) > failed.level) return 0;
+    const passed = (Number(char?.day) || 1) - failed.day;
+    return passed < 0 ? 0 : Math.max(0, RETRY_DAYS - passed);
+};
+
+/* Čo si najatý remeselník neprinesie: dielňu a oheň. */
+const WORKSHOPS = new Set(['kovarna', 'ohen']);
+
+/* --- Čím sa hádže ---
+   Lektvary: Zboží pri nich talent neuvádza, podľa talentov skupiny ich varí
+   Alchymista hodom na Léčení. Jed zvládne Travič Řemesly aj Léčením. */
+const isPotion = (recipe) => recipe?.Category === 'Lektvary';
+/* Čo Zboží nehovorí, ale talenty skupiny áno. Koželuh I: „výroba praků jako Lukař“. */
+export const impliedTalent = (recipe) => (isPotion(recipe) ? 'Alchymista' : recipeName(recipe) === 'Prak' ? 'Koželuh' : null);
+export const recipeRequirement = (recipe) => {
+    const requirement = parseTalentRequirement(recipe?.Talent || recipe?.['Talent/nářadí'] || '');
+    const extra = impliedTalent(recipe);
+    return extra && !requirement.talents.some(({ name }) => name === extra)
+        ? { ...requirement, talents: [...requirement.talents, { name: extra, minRank: 1 }] }
+        : requirement;
+};
+const poisonOf = (recipe, requirement) => (
+    requirement.talents.some(({ name }) => name === 'Travič') ? venomOf({ name: recipeName(recipe) }) : null
+);
+const diceFor = (char, skill) => {
+    const { attribute } = SKILLS[skill];
+    return {
+        skill,
+        attribute,
+        base: Math.max(0, Number(char?.attributes?.[attribute]?.current) || 0),
+        level: Math.max(0, Number(char?.skills?.[skill]) || 0)
+    };
+};
+const rollWith = (char, recipe, poison, wanted) => {
+    const skills = isPotion(recipe) ? ['healing'] : poison ? ['crafting', 'healing'] : ['crafting'];
+    const options = skills.map(skill => diceFor(char, skill));
+    const best = [...options].sort((a, b) => b.base + b.level - a.base - a.level)[0];
+    return { ...(options.find(option => option.skill === wanted) || best), skills };
+};
+
+/* --- Spracovanie surovín ---
+   Kožušina na useň, vlna na látku, ruda na železo. V dielni bez hodu, až dvanásť
+   jednotiek za čtvrtden (Příručka str. 165 – 172, stĺpec Čas v Zboží). Koželuh
+   a Krejčí to zvládnu aj bez nej: každý ⚔ premení k6 jednotiek a neúspech zničí
+   všetko, čo do toho dali. Železo ide bez kovárny po jednej jednotke. Sklo chce
+   kovárnu aj hod o 2 ťažší a za čtvrtden je hotové len jedno (`hard`). */
+const WORKSHOP_NAMES = {
+    kovarna: 'Kovárna', kozeluzna: 'Koželužna', 'krejcovska dilna': 'Krejčovská dílna', krejcovstvi: 'Krejčovská dílna',
+    destilerie: 'Destilerie', mlyn: 'Mlýn', pekarna: 'Pekárna'
+};
+const workshopOf = (tool) => WORKSHOP_NAMES[normalizeSearchText(tool)] || null;
+const PER_QUARTER = 12;
+const processOf = (recipe, requirement, tools) => {
+    const workshop = recipe?.Category === 'Suroviny' ? tools.map(workshopOf).find(Boolean) : null;
+    if (!workshop) return null;
+    const byBatch = requirement.talents.some(({ name }) => name === 'Koželuh' || name === 'Krejčí');
+    const pace = String(recipe?.Čas ?? '').match(/(\d+)\s*\/\s*čtvrtden/);
+    const hard = Number(String(recipe?.Poznámky ?? '').match(/úprava\s*[-−–]\s*(\d+)/i)?.[1]) || 0;
+    return {
+        workshop,
+        perQuarter: pace ? Number(pace[1]) : hard ? 1 : PER_QUARTER,
+        hard,
+        bare: byBatch ? 'batch' : recipeName(recipe) === 'Železo' ? 'single' : null
+    };
+};
+
+/* Koľko čoho treba na jeden kus. Rovnaká surovina vo viacerých zložkách sa sčíta,
+   polovičná náhrada (kosť, pravostříbro v zbroji) si pýta aj pôvodnú surovinu. */
+const materialNeeds = (components) => {
+    const needs = new Map();
+    components.filter(component => !component.manual).forEach(({ usedMaterial, needPerItem, rest }) => {
+        [[usedMaterial, needPerItem], ...(rest ? [[rest.material, rest.needPerItem]] : [])].forEach(([material, amount]) => {
+            needs.set(material, (needs.get(material) || 0) + amount);
+        });
+    });
+    return needs;
+};
+
+/* Farbenie kože (Koželuh III): kožená zbroj s bonusom +1 za postih −2. */
+export const DYES = { stealth: 'Plížení', manipulation: 'Manipulace' };
+const DYE_PENALTY = 2;
 
 export const planCraft = ({
-    char, recipe, catalog, quantity = 1, choices = {}, substitutes = {}, quality = 0, fuel = null, manualOk = {}
+    char, recipe, catalog, quantity = 1, choices = {}, substitutes = {}, doubles = {}, quality = 0, finish = 'price', dye = null, fuel = null,
+    manualOk = {}, pace = 1, hired = false, workshop = null, skill = null, extra = 'potency'
 } = {}) => {
     const reasons = [];
     const notes = [];
-    const wanted = Math.max(1, Math.floor(Number(quantity) || 1));
-    const qualityLevel = Math.min(2, Math.max(0, Math.floor(Number(quality) || 0)));
-
-    // Talent
-    const requirement = parseTalentRequirement(recipe?.Talent || recipe?.['Talent/nářadí'] || '');
-    const found = talentRankFor(char, requirement);
-    const required = requirement.talents.find(talent => talent.name === found.name);
-    if (requirement.talents.length > 0) {
-        const names = requirement.talents.map(talent => (
-            talent.minRank > 1 ? `${talent.name} (úroveň ${talent.minRank})` : talent.name
-        ));
-        if (!found.name) reasons.push(`Chybí talent: ${names.join(' nebo ')}`);
-        else if (required && found.rank < required.minRank) {
-            reasons.push(`Talent ${found.name} vyžaduje úroveň ${required.minRank} (máš ${found.rank})`);
-        }
-    }
-    const die = talentDie(found.rank);
-    const talent = { name: found.name, rank: found.rank, die, required: requirement.talents };
+    // Talent, alebo najatý remeselník v tvrzi: ten vyrobí jeden kus bez hodu.
+    const basic = recipeRequirement(recipe);
+    // Lukař I vyrobí z kostí aj zbraň nablízko.
+    const bones = recipe?.Category === 'Zbraně nablízko' && Object.values(substitutes).some(name => canonicalMaterial(name) === 'Kost');
+    const requirement = bones ? { ...basic, talents: [...basic.talents, { name: 'Lukař', minRank: 1 }] } : basic;
+    const parsed = parseMaterials(recipe?.Suroviny || recipe?.Zdroj || '');
+    const craftsman = craftsmanFor(char, requirement.talents, parsed.map(component => component.options[0].material));
+    const byHired = Boolean(hired && craftsman);
 
     const tools = [...requirement.tools];
     if (!isBlank(recipe?.Nářadí)) {
@@ -501,12 +188,40 @@ export const planCraft = ({
             if (!tools.some(existing => normalizeSearchText(existing) === normalizeSearchText(tool))) tools.push(tool);
         });
     }
+    // Čo stojí doma, na to sa netreba pýtať. Remeselník má svoje náradie, dielňu nie.
+    const ready = new Set(homeWorkshops(char).map(normalizeSearchText));
+    const atHome = (tool) => ready.has(normalizeSearchText(workshopOf(tool) || tool));
+
+    const found = processOf(recipe, requirement, tools);
+    const home = Boolean(found) && atHome(found.workshop);
+    const process = found && { ...found, home, inside: workshop ?? home };
+    if (process && !process.inside && (byHired || !process.bare)) reasons.push(`Bez dílny to nejde: ${lowerFirst(process.workshop)}`);
+
+    const auto = byHired || Boolean(process?.inside && !process.hard);
+    const poison = process ? null : poisonOf(recipe, requirement);
+    // Silnejší jed je jeden kus; pri lektvare a ostatných veciach je každý ⚔ ďalší kus.
+    const stronger = Boolean(poison) && !byHired && extra !== 'pieces';
+    const wanted = (byHired && !process) || stronger ? 1 : Math.max(1, Math.floor(Number(quantity) || 1));
+    const qualityLevel = auto || process || poison ? 0 : Math.min(2, Math.max(0, Math.floor(Number(quality) || 0)));
+    const owned = talentRankFor(char, requirement);
+    const required = requirement.talents.find(talent => talent.name === owned.name);
+    if (requirement.talents.length > 0 && !byHired) {
+        const names = requirement.talents.map(talent => (
+            talent.minRank > 1 ? `${talent.name} (úroveň ${talent.minRank})` : talent.name
+        ));
+        if (!owned.name) reasons.push(`Chybí talent: ${names.join(' nebo ')}`);
+        else if (required && owned.rank < required.minRank) {
+            reasons.push(`Talent ${owned.name} vyžaduje úroveň ${required.minRank} (máš ${owned.rank})`);
+        }
+    }
+    const die = talentDie(owned.rank);
+    const talent = { name: owned.name, rank: owned.rank, die, required: requirement.talents };
 
     // Suroviny
-    const parsed = parseMaterials(recipe?.Suroviny || recipe?.Zdroj || '');
-    let modifier = 0;
+    let modifier = process && !auto ? -process.hard : 0;
     let itemBonus = 0;
     let itemBonusDie = 0;
+    const touch = { manipulation: 0, damage: 0, heavier: 1, lighter: 0, easesMove: 0 };
     const usedSubstitutes = [];
 
     const components = parsed.map((component, index) => {
@@ -515,38 +230,44 @@ export const planCraft = ({
         const manual = !option.material;
         let usedMaterial = option.material;
         let substitute = null;
+        let needPerItem = option.qty;
+        let rest = null;
 
-        const chosen = substitutes[index];
+        const chosen = process ? null : substitutes[index];
         if (chosen && !manual) {
             const substituteName = canonicalMaterial(chosen) || chosen;
             const catalogItem = catalogItemForMaterial(catalog, substituteName);
-            const effect = catalogItem ? parseMaterialEffect(catalogItem) : null;
+            const effect = catalogItem ? materialEffect(catalogItem, catalog) : null;
+            const fit = effect && fitMaterial(effect, recipe, Boolean(doubles[index]));
             if (!effect || effect.replaces !== option.material) {
-                reasons.push(`${substituteName} nenahrazuje ${lowerFirst(option.material)}`);
+                reasons.push(`${sayMaterial(substituteName, true)} nenahrazuje ${sayMaterial(option.material)}`);
+            } else if (!fit) {
+                reasons.push(misfitText(substituteName, effect, recipe));
             } else {
                 usedMaterial = substituteName;
-                const requiredTalent = effect.requiredTalent;
-                let reduction = 0;
-                if (requiredTalent) {
-                    const rank = charTalentRank(char, requiredTalent.name);
-                    if (rank < requiredTalent.minRank) {
-                        reasons.push(`${substituteName} vyžaduje ${requiredTalent.name}${requiredTalent.minRank > 1 ? ` (úroveň ${requiredTalent.minRank})` : ''}`);
-                    }
-                    reduction = Math.max(0, rank - requiredTalent.minRank);
-                } else if (found.name) {
-                    reduction = Math.max(0, found.rank - 1);
+                needPerItem = option.qty * fit.units;
+                if (fit.share < 1) rest = { material: option.material, needPerItem: option.qty * (1 - fit.share) };
+                const { requiredTalent } = effect;
+                if (requiredTalent && charTalentRank(char, requiredTalent.name) < requiredTalent.minRank) {
+                    reasons.push(`${sayMaterial(substituteName, true)} vyžaduje ${requiredTalent.name}${requiredTalent.minRank > 1 ? ` (úroveň ${requiredTalent.minRank})` : ''}`);
                 }
-                const penalty = Math.max(0, effect.penalty - reduction);
-                modifier += effect.rollBonus - penalty;
-                itemBonus += effect.itemBonus;
-                itemBonusDie = Math.max(itemBonusDie, effect.itemBonusDie);
+                const penalty = easedPenalty(char, effect, fit.penalty, owned);
+                modifier += fit.rollBonus - penalty;
+                itemBonus += fit.itemBonus;
+                itemBonusDie = Math.max(itemBonusDie, fit.itemBonusDie);
+                touch.manipulation = Math.max(touch.manipulation, fit.manipulation);
+                touch.damage += fit.damage;
+                touch.heavier = Math.max(touch.heavier, fit.heavier);
+                touch.lighter = Math.max(touch.lighter, fit.lighter);
+                touch.easesMove = Math.max(touch.easesMove, fit.easesMove);
                 if (effect.notes) notes.push(`${substituteName}: ${effect.notes}`);
-                substitute = { material: substituteName, penalty, rollBonus: effect.rollBonus, itemBonus: effect.itemBonus, itemBonusDie: effect.itemBonusDie };
+                substitute = { ...fit, material: substituteName, penalty };
                 usedSubstitutes.push(substitute);
             }
         }
 
         const have = manual ? null : countMaterial(char, usedMaterial);
+        if (rest) rest = { ...rest, needTotal: unitsFor(rest.needPerItem, wanted), have: countMaterial(char, rest.material) };
         return {
             index,
             raw: component.raw,
@@ -556,20 +277,16 @@ export const planCraft = ({
             material: option.material,
             usedMaterial,
             substitute,
-            needPerItem: option.qty,
-            needTotal: unitsFor(option.qty, wanted),
+            needPerItem,
+            needTotal: unitsFor(needPerItem, wanted),
+            rest,
             have,
             manual,
             ok: manual ? Boolean(manualOk[index]) : false
         };
     });
 
-    // Rovnaká surovina vo viacerých zložkách sa sčíta.
-    const needByMaterial = new Map();
-    components.forEach(component => {
-        if (component.manual) return;
-        needByMaterial.set(component.usedMaterial, (needByMaterial.get(component.usedMaterial) || 0) + component.needPerItem);
-    });
+    const needByMaterial = materialNeeds(components);
     const enoughFor = (count) => [...needByMaterial.entries()].every(([material, need]) => (
         unitsFor(need, count) <= countMaterial(char, material)
     ));
@@ -577,7 +294,7 @@ export const planCraft = ({
 
     let maxCraftable = 0;
     if (manualReady) {
-        for (let count = wanted; count >= 1; count -= 1) {
+        for (let count = process && !auto && (process.hard || process.bare === 'single') ? 1 : wanted; count >= 1; count -= 1) {
             if (enoughFor(count)) { maxCraftable = count; break; }
         }
     }
@@ -587,32 +304,44 @@ export const planCraft = ({
             if (!component.ok) reasons.push(`Potvrď surovinu: ${component.label}`);
             return;
         }
-        const need = unitsFor(needByMaterial.get(component.usedMaterial), 1);
-        component.ok = component.have >= need;
-        if (!component.ok) {
-            reasons.push(`Chybí surovina: ${lowerFirst(component.usedMaterial)} (potřeba ${need}, máš ${component.have})`);
-        }
+        component.ok = [component.usedMaterial, component.rest?.material].filter(Boolean).reduce((ready, material) => {
+            const need = unitsFor(needByMaterial.get(material), 1);
+            const have = countMaterial(char, material);
+            if (have >= need) return ready;
+            const reason = `Chybí surovina: ${sayMaterial(material)} (potřeba ${need}, máš ${have})`;
+            if (!reasons.includes(reason)) reasons.push(reason);
+            return false;
+        }, true);
     });
 
-    // Kvalita z talentu
+    // Kvalita z talentu: bonus predmetu, u Krejčího cena alebo ochrana látkovej zbroje.
+    const kind = kindForCatalogItem(recipe);
+    const wearable = kind === 'armor' || kind === 'helmet';
+    const clothArmor = wearable && owned.name === 'Krejčí';
     let priceMultiplier = 1;
     if (qualityLevel > 0) {
         const neededRank = qualityLevel + 1;
-        const bonusTalent = QUALITY_BONUS_TALENTS.includes(found.name);
-        const priceTalent = QUALITY_PRICE_TALENTS.includes(found.name);
+        const priceTalent = QUALITY_PRICE_TALENTS.includes(owned.name);
+        const bonusTalent = QUALITY_BONUS_TALENTS.includes(owned.name) || (clothArmor && finish === 'armor');
         if (!bonusTalent && !priceTalent) {
             reasons.push(`Kvalitu lze zvýšit jen talentem ${[...QUALITY_BONUS_TALENTS, ...QUALITY_PRICE_TALENTS].join(', ')}`);
-        } else if (found.rank < neededRank) {
-            reasons.push(`Kvalita +${qualityLevel} vyžaduje ${found.name} úrovně ${neededRank}`);
+        } else if (owned.rank < neededRank) {
+            reasons.push(`Kvalita +${qualityLevel} vyžaduje ${owned.name} úrovně ${neededRank}`);
         }
         if (bonusTalent) itemBonus += qualityLevel;
-        if (priceTalent) priceMultiplier = qualityLevel === 1 ? 2 : 4;
-        modifier -= qualityLevel;
+        else if (priceTalent) priceMultiplier = qualityLevel === 1 ? 2 : 4;
+        modifier -= bonusTalent && clothArmor ? 2 * qualityLevel : qualityLevel;
     }
 
-    // Palivo
+    const canDye = wearable && !process && charTalentRank(char, 'Koželuh') >= 3
+        && components.some(component => /useň|kůže/i.test(component.usedMaterial || ''));
+    const dyed = !auto && canDye && DYES[dye] ? dye : null;
+    if (dyed) modifier -= DYE_PENALTY;
+
+    // Palivo pomáha každému hodu na výrobu; pri koži a vlne nemá čo hriať.
+    const fuelable = !auto && process?.bare !== 'batch';
     let fuelInfo = null;
-    if (fuel) {
+    if (fuel && fuelable) {
         const fuelName = canonicalMaterial(fuel) || fuel;
         const catalogItem = catalogItemForMaterial(catalog, fuelName);
         const effect = catalogItem ? parseMaterialEffect(catalogItem) : null;
@@ -625,47 +354,66 @@ export const planCraft = ({
         }
     }
 
-    // Kocky: Síla + Řemesla (+1 za k6 talentu) ± modifikátor, artefaktová kocka talentu.
-    const base = Math.max(0, Number(char?.attributes?.strength?.current) || 0);
-    const crafting = Math.max(0, Number(char?.skills?.crafting) || 0);
-    const rawSkill = crafting + (die === 6 ? 1 : 0) + modifier;
-    if (rawSkill < 0) notes.push(`Postih ${rawSkill} nelze odečíst z kostek dovednosti (zbývá ${-rawSkill}).`);
+    const extraTime = auto || process || EXTRA_TIME[pace] === undefined ? 1 : Number(pace);
+    modifier += EXTRA_TIME[extraTime];
+
+    // Vlastnosť + dovednosť (+1 za k6 talentu) ± modifikátor, artefaktová kocka talentu.
+    // Pod nulou sa z postihu stávajú záporné kocky (Příručka str. 47).
+    const roll = rollWith(char, recipe, poison, skill);
+    const total = roll.level + (die === 6 ? 1 : 0) + modifier;
     const dice = {
-        base,
-        skill: Math.max(0, rawSkill),
-        gear: 0,
+        base: roll.base,
+        skill: Math.max(0, total),
+        negative: Math.max(0, -total),
+        // Krejčovská dílna v tvrzi: vybavenie +2 k šitiu.
+        gear: requirement.talents.some(({ name }) => name === 'Krejčí') && stands(homeOf(char), 'tailorShop') ? 2 : 0,
         d8: die === 8 ? 1 : 0,
         d10: die === 10 ? 1 : 0,
         d12: die === 12 ? 1 : 0
     };
 
-    const timeMultiplier = QUALITY_TIME[qualityLevel];
-    const baseTime = isBlank(recipe?.Čas) ? '' : String(recipe.Čas);
-    const timeText = baseTime
-        ? [baseTime, timeMultiplier > 1 ? `× ${timeMultiplier} (kvalita)` : ''].filter(Boolean).join(' ')
-        : '';
+    const timeMultiplier = QUALITY_TIME[qualityLevel] * extraTime;
+    const baseTime = isBlank(recipe?.Čas) ? '' : craftTime(recipe.Čas);
+    const slower = [qualityLevel > 0 ? 'kvalita' : '', extraTime > 1 ? 'víc času' : ''].filter(Boolean).join(', ');
+    const timeText = process
+        ? counted(process.inside ? Math.ceil(Math.max(1, maxCraftable) / process.perQuarter) : 1, ['čtvrtden', 'čtvrtdny', 'čtvrtdnů'])
+        : baseTime ? [baseTime, timeMultiplier > 1 ? `× ${timeMultiplier} (${slower})` : ''].filter(Boolean).join(' ') : '';
 
     if (parsed.length === 0 && isBlank(recipe?.Suroviny) && isBlank(recipe?.Zdroj)) notes.push('Recept nemá suroviny.');
-    if (itemBonusDie) notes.push(`Artefaktová kostka k${itemBonusDie}`);
 
+    const isWorkshop = (tool) => Boolean(process) && workshopOf(tool) === process.workshop;
     return {
         canCraft: reasons.length === 0 && maxCraftable >= 1,
         reasons,
         talent,
-        tools,
+        tools: tools.filter(tool => !atHome(tool) && !isWorkshop(tool) && (!byHired || WORKSHOPS.has(normalizeSearchText(tool)))),
+        workshops: tools.filter(tool => atHome(tool) && !isWorkshop(tool)),
+        craftsman,
+        auto,
+        process,
+        poison: poison && { type: poison.type, stronger },
+        roll: { skill: roll.skill, attribute: roll.attribute, skills: roll.skills },
         components,
         maxCraftable,
         quantity: wanted,
         quality: qualityLevel,
+        finish: clothArmor && finish === 'armor' ? 'armor' : 'price',
+        clothArmor,
+        canDye,
+        dye: dyed,
         substitutes: usedSubstitutes,
         fuel: fuelInfo,
         dice,
         modifier,
         itemBonus,
         itemBonusDie,
+        touch,
+        fuelable,
         priceMultiplier,
         timeText,
         timeMultiplier,
+        pace: extraTime,
+        wait: auto || process ? 0 : craftWait(char, recipe),
         notes
     };
 };
@@ -674,7 +422,7 @@ export const planCraft = ({
 
 /* Odoberie z batohu jednotky suroviny naprieč stohmi; minutý stoh zmizne
    (batoh je obyčajný zoznam bez prázdnych riadkov). */
-const consumeMaterial = (inventory, material, units) => {
+export const consumeMaterial = (inventory, material, units) => {
     let remaining = units;
     const next = inventory.flatMap(item => {
         if (isEmptyItem(item)) return [];
@@ -685,6 +433,17 @@ const consumeMaterial = (inventory, material, units) => {
         return qty - used > 0 ? [{ ...item, qty: qty - used }] : [];
     });
     return { inventory: next, consumed: units - remaining };
+};
+
+/* Zaplatí surovinou: najprv z batohu, zvyšok zo skladu tvrze. */
+export const spendMaterial = (char, material, units) => {
+    const { inventory, consumed } = consumeMaterial(char?.inventory || [], material, units);
+    const hold = homeOf(char);
+    const stored = Math.min(units - consumed, Math.floor(Number(hold?.stores?.[material]) || 0));
+    return {
+        char: { ...char, inventory, ...(stored > 0 ? { stronghold: addStores(hold, { [material]: -stored }) } : {}) },
+        consumed: consumed + Math.max(0, stored)
+    };
 };
 
 const formatBonus = (template, number) => (
@@ -700,86 +459,144 @@ const addToValue = (value, amount, plus) => {
     return plus ? formatBonus(value, current + amount) : String(current + amount);
 };
 
-const craftedItem = (recipe, plan) => {
+/* Jed má účinnosť 3 a každý ⚔ navyše ju zvýši o bod (talent Travič); každý bod
+   zdvojnásobí cenu (Zboží). */
+const BASE_POTENCY = 3;
+const poisonItem = (recipe, type, potency) => {
     const base = itemFromCatalog(recipe);
-    const noteParts = plan.substitutes.map(sub => lowerFirst(sub.material));
+    if (potency <= BASE_POTENCY) return base;
+    return {
+        ...base,
+        catalogId: null,
+        name: `${getPoisonType(type).label} (účinnost ${potency})`,
+        price: base.price?.value ? { ...base.price, value: base.price.value * 2 ** (potency - BASE_POTENCY) } : base.price
+    };
+};
+
+const addProperty = (properties, text) => [properties, text].filter(Boolean).join(', ');
+/* „MRŠTNOST -2“ → „MRŠTNOST -1“; z −1 neostane nič. */
+const easeMove = (properties, amount) => String(properties || '').split(/,\s*/).flatMap(part => {
+    const [, name, value] = part.match(/^(mrštnost)\s*[-−]\s*(\d+)$/i) || [];
+    if (!name) return part ? [part] : [];
+    return Number(value) > amount ? [`${name} -${Number(value) - amount}`] : [];
+}).join(', ');
+
+/* Hotový kus: bonus, zranenie, váha a vlastnosti z materiálu, kvality a farby. */
+export const craftedItem = (recipe, plan, hits = 1) => {
+    if (plan.poison?.stronger) return poisonItem(recipe, plan.poison.type, BASE_POTENCY - 1 + hits);
+    const base = itemFromCatalog(recipe);
+    const noteParts = plan.substitutes.map(sub => sayMaterial(sub.material));
     if (plan.quality > 0) noteParts.push(`kvalita +${plan.quality}`);
     const item = { ...base };
     const bonus = plan.itemBonus;
     if (bonus) {
+        const tool = item.kind === 'gear' ? parseToolBonus(recipe?.Účinek || recipe?.Efekt) : null;
         if (item.kind === 'weapon') {
             const next = addToValue(item.bonus, bonus, true);
             if (next !== null) { item.bonus = next; item.bonusMax = next; } else noteParts.push(`bonus +${bonus}`);
         } else if (usesRating(item)) {
             const next = addToValue(item.rating, bonus, false);
             if (next !== null) { item.rating = next; item.ratingMax = next; } else noteParts.push(`zbroj +${bonus}`);
+        } else if (tool) {
+            // Lepší nástroj: číslo v bonuse má prednosť pred tým zo Zboží.
+            item.bonus = String(tool.bonus + bonus);
+            item.bonusMax = item.bonus;
         } else {
             noteParts.push(`bonus +${bonus}`);
         }
     }
-    if (plan.itemBonusDie) noteParts.push(`artefaktová kostka k${plan.itemBonusDie}`);
+    const { manipulation, damage, heavier, lighter, easesMove } = plan.touch;
+    if (damage) {
+        const next = addToValue(item.damage, damage, false);
+        if (next !== null) item.damage = next; else noteParts.push(`zranění +${damage}`);
+    }
+    if (heavier > 1 || lighter) item.weight = Math.max(0, item.weight * heavier - lighter);
+    if (easesMove) item.properties = easeMove(item.properties, easesMove);
+    const charm = manipulation + (plan.dye === 'manipulation' ? 1 : 0);
+    if (charm) item.properties = addProperty(item.properties, `${DYES.manipulation} +${charm}`);
+    if (plan.dye === 'stealth') item.properties = addProperty(item.properties, `${DYES.stealth} +1`);
+    if (plan.dye) noteParts.push('barvená kůže');
+    if (plan.itemBonusDie) item.properties = addProperty(item.properties, `artefaktová kostka k${plan.itemBonusDie}`);
     if (plan.priceMultiplier > 1) {
         if (item.price?.value) item.price = { ...item.price, value: item.price.value * plan.priceMultiplier };
         noteParts.push(`cena ×${plan.priceMultiplier}`);
     }
     if (noteParts.length > 0) {
-        const note = `Vyrobeno: ${noteParts.join(', ')}`;
+        const traits = plan.substitutes.map(sub => MATERIAL_TRAITS[sub.material]).filter(Boolean);
+        const note = [`Vyrobeno: ${noteParts.join(', ')}`, ...traits].join('. ');
         item.notes = item.notes ? `${item.notes}; ${note}` : note;
     }
     return item;
 };
 
-/* Zapíše výsledok hodu: spotrebuje suroviny (a palivo), pridá výrobky do batohu.
-   Vstupná postava sa nemení. */
-export const applyCraftResult = ({ char, plan, recipe, successes } = {}) => {
-    // Prázdne riadky sa zahodia, aby putInInventory výrobky pridal na koniec.
-    let inventory = (char?.inventory || []).filter(item => !isEmptyItem(item));
-    const consumed = [];
-    const hits = Math.max(0, Math.floor(Number(successes) || 0));
-    const crafted = hits >= 1 ? Math.min(hits, plan?.maxCraftable || 0) : 0;
+/* Pokusy o výrobu, ktoré sa nepodarili a ešte bránia ďalšiemu. */
+const rememberFail = (char, recipe, failed) => {
+    const day = Number(char?.day) || 1;
+    const name = recipeName(recipe);
+    const kept = Object.entries(char?.craftFails || {}).filter(([id, entry]) => id !== name && day - entry.day < RETRY_DAYS);
+    if (failed) kept.push([name, { day, level: Number(char?.skills?.crafting) || 0 }]);
+    return Object.fromEntries(kept);
+};
 
-    if (crafted > 0) {
-        const needByMaterial = new Map();
-        plan.components.forEach(component => {
-            if (component.manual) return;
-            needByMaterial.set(component.usedMaterial, (needByMaterial.get(component.usedMaterial) || 0) + component.needPerItem);
-        });
-        needByMaterial.forEach((need, material) => {
-            const units = unitsFor(need, crafted);
-            const result = consumeMaterial(inventory, material, units);
-            inventory = result.inventory;
-            consumed.push({ material, units: result.consumed });
+const rollMany = (count, random) => Array.from({ length: count }, () => rollDie(6, random)).reduce((sum, value) => sum + value, 0);
+
+/* Zapíše výsledok hodu: spotrebuje suroviny (a palivo), pridá výrobky do batohu.
+   Nevydarený pokus zničí suroviny na jeden kus (Příručka str. 52), pri spracovaní
+   bez dielne celú dávku. V dielni sa nehádže a vyjde všetko.
+   Vstupná postava sa nemení. */
+export const applyCraftResult = ({ char, plan, recipe, successes, random } = {}) => {
+    // Prázdne riadky sa zahodia, aby putInInventory výrobky pridal na koniec.
+    let next = { ...char, inventory: (char?.inventory || []).filter(item => !isEmptyItem(item)) };
+    const consumed = [];
+    const take = (material, units) => {
+        const spent = spendMaterial(next, material, units);
+        next = spent.char;
+        return spent.consumed;
+    };
+    const hits = Math.max(0, Math.floor(Number(successes) || 0));
+    const most = plan?.maxCraftable || 0;
+    const batch = Boolean(plan?.process) && !plan.auto && plan.process.bare === 'batch';
+    const pieces = plan?.process && plan.auto ? most : batch ? rollMany(hits, random) : hits;
+    const crafted = hits >= 1 ? Math.min(pieces, most) : 0;
+
+    const used = crafted || (batch ? most : Math.min(1, most));
+    if (used > 0) {
+        materialNeeds(plan.components).forEach((need, material) => {
+            consumed.push({ material, units: take(material, unitsFor(need, used)) });
         });
         plan.components.filter(component => component.manual).forEach(component => {
-            consumed.push({ material: null, label: component.label, units: unitsFor(component.needPerItem, crafted), manual: true });
+            consumed.push({ material: null, label: component.label, units: unitsFor(component.needPerItem, used), manual: true });
         });
     }
 
     // Palivo sa spáli vždy, aj pri neúspechu.
     if (plan?.fuel?.material) {
-        const result = consumeMaterial(inventory, plan.fuel.material, 1);
-        inventory = result.inventory;
-        if (result.consumed > 0) consumed.push({ material: plan.fuel.material, units: result.consumed, fuel: true });
+        const burned = take(plan.fuel.material, 1);
+        if (burned > 0) consumed.push({ material: plan.fuel.material, units: burned, fuel: true });
     }
 
-    let next = { ...char, inventory };
+    next = { ...next, craftFails: rememberFail(char, recipe, crafted === 0 && !plan?.process) };
+    const hold = homeOf(next);
     let item = null;
-    for (let count = 0; count < crafted; count += 1) {
-        item = craftedItem(recipe, plan);
+    // Čo sa spracovalo v dielni tvrze, tam aj ostane.
+    const material = plan?.process?.home && plan.process.inside && hold ? canonicalMaterial(recipeName(recipe)) : null;
+    if (material && crafted) next = { ...next, stronghold: addStores(hold, { [material]: crafted }) };
+    for (let count = 0; count < (material ? 0 : crafted); count += 1) {
+        item = craftedItem(recipe, plan, hits);
         next = putInInventory(next, createItem({ ...item, id: undefined, qty: 1 })).char;
     }
 
-    const name = recipe?.Předmět || recipe?.name || '';
+    const name = item?.name || recipe?.Předmět || recipe?.name || '';
     const consumedText = consumed
         .filter(entry => !entry.manual)
-        .map(entry => `${entry.units} ${lowerFirst(entry.material)}`)
+        .map(entry => `${entry.units}× ${sayMaterial(entry.material)}`)
         .join(', ');
     // Čas na kus × počet vyrobených kusov (appka čas sama neposúva).
-    const timeText = plan?.timeText ? `${plan.timeText}${crafted > 1 ? ` × ${crafted} ks` : ''}` : '';
+    const timeText = plan?.timeText ? `${plan.timeText}${crafted > 1 && !plan.process ? ` × ${crafted} ks` : ''}` : '';
     const message = crafted > 0
-        ? [`Vyrobeno ${crafted}× ${name}.`, consumedText ? `Spotřebováno: ${consumedText}.` : '', timeText ? `Čas: ${timeText}.` : '']
+        ? [`Vyrobeno ${crafted}× ${name}${material ? ', je ve skladu' : ''}.`, consumedText ? `Spotřebováno: ${consumedText}.` : '', timeText ? `Čas: ${timeText}.` : '']
             .filter(Boolean).join(' ')
-        : ['Nic se nevyrobilo, suroviny zůstaly.', consumedText ? `Spotřebováno: ${consumedText}.` : ''].filter(Boolean).join(' ');
+        : [`${name}: nepovedlo se.`, consumedText ? `Přišlo nazmar: ${consumedText}.` : ''].filter(Boolean).join(' ');
 
     return { char: next, crafted, consumed, item, message, timeText };
 };

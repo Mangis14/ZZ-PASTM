@@ -23,8 +23,25 @@ export const formatCoins = (copperTotal) => {
     const { gold, silver, copper } = copperToCoins(Math.round(copperTotal));
     const parts = [[gold, 'zl'], [silver, 'st'], [copper, 'm']]
         .filter(([amount]) => amount > 0)
-        .map(([amount, unit]) => `${amount} ${unit}`);
+        // Pevná medzera: číslo sa od jednotky nesmie zalomiť na nový riadok.
+        .map(([amount, unit]) => `${amount}\u00a0${unit}`);
     return parts.length ? parts.join(' ') : '0';
+};
+
+/* Skrátená suma do úzkej dlaždice, vždy nadol: 2 zl 2 st 5 m → „2,2 zl“. */
+export const shortCoins = (copperTotal) => {
+    const total = Math.max(0, Math.round(copperTotal));
+    if (total === 0) return '0';
+    const [unit, size] = total >= 100 ? ['zl', 100] : total >= 10 ? ['st', 10] : ['m', 1];
+    return `${String(Math.floor((total * 10) / size) / 10).replace('.', ',')}\u00a0${unit}`;
+};
+
+/* Přidá do měšce, nebo z něj zaplatí (záporná částka). */
+export const settlePurse = (money = {}, copper = 0) => {
+    if (copper < 0) return payFromPurse(money, -copper);
+    const gained = copperToCoins(copper);
+    const add = (coin) => (Number(money[coin]) || 0) + gained[coin];
+    return { ok: true, missing: 0, money: { ...money, gold: add('gold'), silver: add('silver'), copper: add('copper') } };
 };
 
 /* Zaplatí z měšce. Platí se nejdřív drobnými; když nestačí, rozmění se

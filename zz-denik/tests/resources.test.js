@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    adjustSupply,
     clampCharacterResources,
     clampExperience,
     clampResource,
@@ -8,8 +9,14 @@ import {
     EXPERIENCE_MAX,
     gainResource,
     gainWillpower,
+    supplyRoom,
     WILLPOWER_MAX
 } from '../src/utils/resources.js';
+
+test('zásoby majú strop na k12 a dno na nule', () => {
+    assert.deepEqual([0, 'K6', 'K10', 'K12'].map(supplyRoom), [4, 3, 1, 0]);
+    assert.deepEqual([adjustSupply('K12', 1), adjustSupply('K8', 9), adjustSupply('K6', -1), adjustSupply(0, -1)], ['K12', 'K12', 0, 0]);
+});
 
 test('limity zdrojov: Vůle 10, Zkušenosti 25', () => {
     assert.equal(WILLPOWER_MAX, 10);

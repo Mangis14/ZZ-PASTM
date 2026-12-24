@@ -1,0 +1,24 @@
+{
+  "name": "Zapovězené země – deník",
+  "short_name": "ZZ Deník",
+  "description": "Deník postavy pro Zapovězené země: kostky, boj, výprava, kouzla a pravidla vaší družiny.",
+  "lang": "cs",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14130f",
+  "theme_color": "#1c1610",
+  "categories": ["games", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Hodit kostkami", "short_name": "Kostky", "url": "./?otevrit=kostky", "icons": [{ "src": "icons/shortcut-dice.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Boj", "url": "./?otevrit=boj", "icons": [{ "src": "icons/shortcut-fight.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Výprava", "url": "./?otevrit=vyprava", "icons": [{ "src": "icons/shortcut-journey.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Najít pravidlo nebo věc", "short_name": "Hledat", "url": "./?otevrit=hledat", "icons": [{ "src": "icons/shortcut-search.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}

@@ -1,4 +1,4 @@
-import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 
 export const isNativePlatform = Capacitor.isNativePlatform();
@@ -44,22 +44,34 @@ export function initNativePlatform() {
     });
 }
 
-/* ── Stavový riadok / gestá ────────────────────────────────────────
-   Na Androide 15+ kreslí aplikácia edge-to-edge; ikony systémových
-   líšt musia sledovať aktívnu tému aplikácie, nie tému systému. */
+/* ── Prechod do pozadia ────────────────────────────────────────────
+   Zavolá `callback`, keď appka prestane byť viditeľná (prepnutie
+   aplikácie, zamknutie, zatvorenie karty) – vtedy treba hneď uložiť
+   rozpracované zmeny. Na Androide navyše Capacitor udalosť `pause`.
+   Vráti funkciu na odhlásenie. */
 
-export function syncSystemBars(isDark) {
-    if (!isNativePlatform) return;
-    SystemBars.setStyle({ style: isDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
-}
+export function onAppBackground(callback) {
+    const handleVisibility = () => {
+        if (document.visibilityState === 'hidden') callback();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', callback);
 
-/* ── Haptika ───────────────────────────────────────────────────────
-   Krátke potvrdenie dotyku; vyžaduje android.permission.VIBRATE. */
-
-export function hapticTick(durationMs = 15) {
-    try {
-        navigator.vibrate?.(durationMs);
-    } catch {
-        /* haptika je vždy len bonus */
+    let nativeHandle = null;
+    let removed = false;
+    if (isNativePlatform) {
+        CapacitorApp.addListener('pause', callback)
+            .then((handle) => {
+                if (removed) handle.remove();
+                else nativeHandle = handle;
+            })
+            .catch(() => {});
     }
+
+    return () => {
+        removed = true;
+        document.removeEventListener('visibilitychange', handleVisibility);
+        window.removeEventListener('pagehide', callback);
+        nativeHandle?.remove();
+    };
 }

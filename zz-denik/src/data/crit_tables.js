@@ -1,92 +1,126 @@
+/* Kritické zranenia podľa Příručky (str. 196–200).
+
+   Riadok: min–max na k66, účinok, liečenie, smrteľnosť, limit a poznámka pre
+   hráča. Strojovo čitateľné časti:
+   - mods: postihy k dovednostiam/vlastnostiam počas liečenia
+   - rules: twoHanded = obojručné zbrane sa nedajú použiť, slowRun = BĚH je
+     dlouhá akce, prone = nehybný
+   - hurts: hod na tieto dovednosti stojí 1 zranenie Síly
+   - healPenalty: postih k hodu na LÉČENÍ, ktorý má zachrániť život
+   - disease: nakažlivosť choroby */
+const DEATH = 'OKAMŽITÁ SMRT';
+
+const row = (min, max, effect, heal, note, extra = {}) => ({
+    min, max, effect, heal, note, lethal: 'Ne', mods: [], rules: [], hurts: [], ...extra
+});
+const lethal = (limit, extra = {}) => ({ lethal: 'Ano', limit, ...extra });
+const death = (min, max, effect, note) => row(min, max, effect, '-', note, { lethal: DEATH });
+const skill = (id, value) => ({ skill: id, value });
+const attribute = (id, value) => ({ attribute: id, value });
+
+const TWO_HANDED = 'Nelze používat obouruční zbraně';
+const SLOW_RUN = 'Běh je dlouhá akce';
+
 export const CRIT_TABLES = {
     slash: {
-        title: 'Řezná rána (SÍLA)',
+        title: 'Řezná rána', short: 'Řezná', attribute: 'strength',
         ranges: [
-            { min: 11, max: 12, effect: 'Krvácející čelo', heal: '-', lethal: 'Ne', note: 'Žádný další efekt' },
-            { min: 13, max: 14, effect: 'Useknutý nos', heal: 'k6 dní', lethal: 'Ne', note: '-1 MANIPULACE' },
-            { min: 15, max: 16, effect: 'Useknutý prst', heal: 'k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 21, max: 22, effect: 'Useknutý prst na noze', heal: '2k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 23, max: 24, effect: 'Krvácející stehno', heal: 'k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 25, max: 26, effect: 'Rozseknutá pusa', heal: 'k6 dní', lethal: 'Ne', note: '-2 MANIPULACE' },
-            { min: 31, max: 32, effect: 'Přeseknutá šlacha', heal: '2k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 33, max: 34, effect: 'Zraněné rameno', heal: '2k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 35, max: 36, effect: 'Useknuté ucho', heal: 'k6 dní', lethal: 'Ne', note: '-1 OSTRAŽITOST' },
-            { min: 41, max: 42, effect: 'Rozseknuté oko', heal: '2k6 dní', lethal: 'Ne', note: '-2 STŘELBA a OSTRAŽITOST' },
-            { min: 43, max: 44, effect: 'Probodnutá plíce', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 dní', note: '-2 VÝDRŽ a MRŠTNOST' },
-            { min: 45, max: 46, effect: 'Useknuté chodidlo', heal: 'Trvalé', lethal: 'Ano', limit: 'k6 dní', note: 'BĚH je dlouhá akce' },
-            { min: 51, max: 52, effect: 'Krvácející břicho', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 hodin', note: '1 zranění při fyzických hodech' },
-            { min: 53, max: 54, effect: 'Roztržená střeva', heal: '2k6 dní', lethal: 'Ano', limit: 'k6 hodin', note: 'Choroba nakažlivost 6' },
-            { min: 55, max: 56, effect: 'Useknutá ruka', heal: 'Trvalé', lethal: 'Ano', limit: 'k6 hodin', note: 'Nelze používat obouruční zbraně' },
-            { min: 61, max: 62, effect: 'Useknutá noha', heal: 'Trvalé', lethal: 'Ano', limit: 'k6 hodin', note: 'BĚH je dlouhá akce' },
-            { min: 63, max: 64, effect: 'Rozseknutý krk', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 kol', note: '-2 VÝDRŽ' },
-            { min: 65, max: 65, effect: 'Rozštíplá lebka', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
-            { min: 66, max: 66, effect: 'Useknutá hlava', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
+            row(11, 12, 'Krvácející čelo', '-', 'Žádný další efekt'),
+            row(13, 14, 'Useknutý nos', 'k6 dní', '-1 Manipulace', { mods: [skill('manipulation', -1)] }),
+            row(15, 16, 'Useknutý prst', 'k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(21, 22, 'Useknutý prst na noze', '2k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(23, 24, 'Krvácející stehno', 'k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(25, 26, 'Rozseknutá pusa', 'k6 dní', '-2 Manipulace', { mods: [skill('manipulation', -2)] }),
+            row(31, 32, 'Přeseknutá šlacha', '2k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(33, 34, 'Zraněné rameno', '2k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(35, 36, 'Useknuté ucho', 'k6 dní', '-1 Ostražitost', { mods: [skill('scouting', -1)] }),
+            row(41, 42, 'Rozseknuté oko', '2k6 dní', '-2 Střelba a Ostražitost', { mods: [skill('marksmanship', -2), skill('scouting', -2)] }),
+            row(43, 44, 'Probodnutá plíce', 'k6 dní', '-2 Výdrž a Mrštnost', lethal('k6 dní', { mods: [skill('endurance', -2), skill('move', -2)] })),
+            row(45, 46, 'Useknuté chodidlo', 'Trvalé', SLOW_RUN, lethal('k6 dní', { rules: ['slowRun'] })),
+            row(51, 52, 'Krvácející břicho', 'k6 dní', '1 zranění při každém hodu na Svaly, Mrštnost a Boj zblízka', lethal('k6 hodin', { hurts: ['might', 'move', 'melee'] })),
+            row(53, 54, 'Roztržená střeva', '2k6 dní', 'Choroba s nakažlivostí 6', lethal('k6 hodin', { disease: 6 })),
+            row(55, 56, 'Useknutá ruka', 'Trvalé', TWO_HANDED, lethal('k6 hodin', { rules: ['twoHanded'], healPenalty: -1 })),
+            row(61, 62, 'Useknutá noha', 'Trvalé', SLOW_RUN, lethal('k6 hodin', { rules: ['slowRun'], healPenalty: -1 })),
+            row(63, 64, 'Rozseknutý krk', 'k6 dní', '-2 Výdrž', lethal('k6 směn', { mods: [skill('endurance', -2)], healPenalty: -1 })),
+            death(65, 65, 'Rozštíplá lebka', 'Umíráš na místě.'),
+            death(66, 66, 'Useknutá hlava', 'Hlava opustila tělo.')
         ]
     },
     blunt: {
-        title: 'Tupá rána (SÍLA)',
+        title: 'Tupá rána', short: 'Tupá', attribute: 'strength',
         ranges: [
-            { min: 11, max: 12, effect: 'Omráčený', heal: '-', lethal: 'Ne', note: 'Žádný další efekt' },
-            { min: 13, max: 14, effect: 'Vyražený dech', heal: '-', lethal: 'Ne', note: 'Žádný další efekt' },
-            { min: 15, max: 16, effect: 'Otřes mozku', heal: 'k6 dní', lethal: 'Ne', note: '-2 OSTRAŽITOST' },
-            { min: 21, max: 22, effect: 'Zlomený nos', heal: 'k6 dní', lethal: 'Ne', note: '-1 MANIPULACE' },
-            { min: 23, max: 24, effect: 'Zlomené prsty', heal: 'k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 25, max: 26, effect: 'Zlomené prsty na nohou', heal: 'k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 31, max: 33, effect: 'Vyražené zuby', heal: 'k6 dní', lethal: 'Ne', note: '-1 MANIPULACE' },
-            { min: 34, max: 36, effect: 'Rána do rozkroku', heal: 'k6 dní', lethal: 'Ne', note: '1 zranění při fyzických hodech' },
-            { min: 41, max: 43, effect: 'Zlomená žebra', heal: '2k6 dní', lethal: 'Ne', note: '-2 MRŠTNOST a BOJ ZBLÍZKA' },
-            { min: 44, max: 45, effect: 'Zlomená ruka', heal: '2k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 46, max: 51, effect: 'Zlomená noha', heal: '2k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 52, max: 53, effect: 'Podlité oko', heal: '2k6 dní', lethal: 'Ne', note: '-2 STŘELBA a OSTRAŽITOST' },
-            { min: 54, max: 55, effect: 'Rozdrcené chodidlo', heal: '3k6 dní', lethal: 'Ano', limit: 'k6 dní', note: 'BĚH je dlouhá akce' },
-            { min: 56, max: 61, effect: 'Rozdrcený loket', heal: 'Trvalé', lethal: 'Ano', limit: 'k6 dní', note: 'Omezení obouručních zbraní' },
-            { min: 62, max: 63, effect: 'Rozdrcené koleno', heal: 'Trvalé', lethal: 'Ano', limit: 'k6 dní', note: 'BĚH je dlouhá akce' },
-            { min: 64, max: 64, effect: 'Přeražený vaz', heal: '3k6 dní', lethal: 'Ne', note: 'Ochromení od krku dolů' },
-            { min: 65, max: 66, effect: 'Rozdrcená lebka', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
+            row(11, 12, 'Omráčený', '-', 'Žádný další efekt'),
+            row(13, 14, 'Vyražený dech', '-', 'Žádný další efekt'),
+            row(15, 16, 'Otřes mozku', 'k6 dní', '-2 Ostražitost', { mods: [skill('scouting', -2)] }),
+            row(21, 22, 'Zlomený nos', 'k6 dní', '-1 Manipulace', { mods: [skill('manipulation', -1)] }),
+            row(23, 24, 'Zlomené prsty', 'k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(25, 26, 'Zlomené prsty na nohou', 'k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(31, 33, 'Vyražené zuby', 'k6 dní', '-1 Manipulace', { mods: [skill('manipulation', -1)] }),
+            row(34, 36, 'Rána do rozkroku', 'k6 dní', '1 zranění při každém hodu na Mrštnost a Boj zblízka', { hurts: ['move', 'melee'] }),
+            row(41, 43, 'Zlomená žebra', '2k6 dní', '-2 Mrštnost a Boj zblízka', { mods: [skill('move', -2), skill('melee', -2)] }),
+            row(44, 45, 'Zlomená ruka', '2k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(46, 51, 'Zlomená noha', '2k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(52, 53, 'Podlité oko', '2k6 dní', '-2 Střelba a Ostražitost', { mods: [skill('marksmanship', -2), skill('scouting', -2)] }),
+            row(54, 55, 'Rozdrcené chodidlo', '3k6 dní', SLOW_RUN, lethal('k6 dní', { rules: ['slowRun'] })),
+            row(56, 61, 'Rozdrcený loket', 'Trvalé', TWO_HANDED, lethal('k6 dní', { rules: ['twoHanded'] })),
+            row(62, 63, 'Rozdrcené koleno', 'Trvalé', SLOW_RUN, lethal('k6 dní', { rules: ['slowRun'] })),
+            row(64, 64, 'Přeražený vaz', '3k6 dní', 'Ochrnutí od krku dolů. Bez ošetření je trvalé.', { rules: ['prone'], permanentUnlessTreated: true }),
+            death(65, 66, 'Rozdrcená lebka', 'Tady tvé dobrodružství končí.')
         ]
     },
     stab: {
-        title: 'Bodná rána (SÍLA)',
+        title: 'Bodná rána', short: 'Bodná', attribute: 'strength',
         ranges: [
-            { min: 11, max: 13, effect: 'Propíchnuté ucho', heal: '-', lethal: 'Ne', note: 'Žádný další efekt' },
-            { min: 14, max: 16, effect: 'Probodnuté chodidlo', heal: 'k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 21, max: 23, effect: 'Probodnutá dlaň', heal: 'k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 24, max: 26, effect: 'Propíchlá tvář', heal: 'k6 dní', lethal: 'Ne', note: '-1 MANIPULACE' },
-            { min: 31, max: 33, effect: 'Probodnuté stehno', heal: '2k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 34, max: 34, effect: 'Přetržená šlacha', heal: '3k6 dní', lethal: 'Ne', note: 'BĚH je dlouhá akce' },
-            { min: 35, max: 41, effect: 'Probodnuté rameno', heal: '2k6 dní', lethal: 'Ne', note: 'Omezení obouručních zbraní' },
-            { min: 42, max: 43, effect: 'Píchnutí do oka', heal: '2k6 dní', lethal: 'Ne', note: '-2 STŘELBA a OSTRAŽITOST' },
-            { min: 44, max: 45, effect: 'Probodnuté břicho', heal: '2k6 dní', lethal: 'Ne', note: '1 zranění při fyzických hodech' },
-            { min: 46, max: 51, effect: 'Probodnutá plíce', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 dní', note: '-2 VÝDRŽ a MRŠTNOST' },
-            { min: 52, max: 54, effect: 'Krvácející břicho', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 hodin', note: '1 zranění při fyzických hodech' },
-            { min: 55, max: 56, effect: 'Roztržená střeva', heal: '2k6 dní', lethal: 'Ano', limit: 'k6 hodin', note: 'Choroba nakažlivost 6' },
-            { min: 61, max: 61, effect: 'Přeseknutá tepna v ruce', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 minut', note: '-1 za k6 minut' },
-            { min: 62, max: 62, effect: 'Přeseknutá tepna v noze', heal: 'k6 dní', lethal: 'Ano', limit: 'k6 minut', note: '-1 za k6 minut' },
-            { min: 63, max: 63, effect: 'Probodnutý krk', heal: '2k6 dní', lethal: 'Ano', limit: 'k6 kol', note: '-2 VÝDRŽ' },
-            { min: 64, max: 64, effect: 'Proťatá lebka', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
-            { min: 65, max: 66, effect: 'Probodnuté srdce', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
+            row(11, 13, 'Propíchnuté ucho', '-', 'Žádný další efekt'),
+            row(14, 16, 'Probodnuté chodidlo', 'k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(21, 23, 'Probodnutá dlaň', 'k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(24, 26, 'Propíchlá tvář', 'k6 dní', '-1 Manipulace', { mods: [skill('manipulation', -1)] }),
+            row(31, 33, 'Probodnuté stehno', '2k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(34, 34, 'Přetržená šlacha', '3k6 dní', SLOW_RUN, { rules: ['slowRun'] }),
+            row(35, 41, 'Probodnuté rameno', '2k6 dní', TWO_HANDED, { rules: ['twoHanded'] }),
+            row(42, 43, 'Píchnutí do oka', '2k6 dní', '-2 Střelba a Ostražitost', { mods: [skill('marksmanship', -2), skill('scouting', -2)] }),
+            row(44, 45, 'Probodnutý rozkrok', '2k6 dní', '1 zranění při každém hodu na Mrštnost a Boj zblízka', { hurts: ['move', 'melee'] }),
+            row(46, 51, 'Probodnutá plíce', 'k6 dní', '-2 Výdrž a Mrštnost', lethal('k6 dní', { mods: [skill('endurance', -2), skill('move', -2)] })),
+            row(52, 54, 'Krvácející břicho', 'k6 dní', '1 zranění při každém hodu na Svaly, Mrštnost a Boj zblízka', lethal('k6 hodin', { hurts: ['might', 'move', 'melee'] })),
+            row(55, 56, 'Roztržená střeva', '2k6 dní', 'Choroba s nakažlivostí 6', lethal('k6 hodin', { disease: 6 })),
+            row(61, 61, 'Přeseknutá tepna v ruce', 'k6 dní', TWO_HANDED, lethal('k6 minut', { rules: ['twoHanded'], healPenalty: -1 })),
+            row(62, 62, 'Přeseknutá tepna v noze', 'k6 dní', SLOW_RUN, lethal('k6 minut', { rules: ['slowRun'], healPenalty: -1 })),
+            row(63, 63, 'Probodnutý krk', '2k6 dní', '-2 Výdrž', lethal('k6 směn', { mods: [skill('endurance', -2)], healPenalty: -1 })),
+            death(64, 64, 'Proťatá lebka', 'Umíráš na místě.'),
+            death(65, 66, 'Probodnuté srdce', 'Srdce ti udeřilo naposledy.')
         ]
     },
     horror: {
-        title: 'Hrůza (BYSTROST)',
+        title: 'Hrůza', short: 'Hrůza', attribute: 'wits',
         ranges: [
-            { min: 11, max: 16, effect: 'Chvění', heal: 'k6 dní', lethal: 'Ne', note: '-1 OBRATNOST' },
-            { min: 21, max: 21, effect: 'Bílé vlasy', heal: 'Trvalé', lethal: 'Ne', note: 'Žádný další efekt' },
-            { min: 22, max: 24, effect: 'Nervozita', heal: 'k6 dní', lethal: 'Ne', note: '-1 BYSTROST' },
-            { min: 25, max: 31, effect: 'Rozmrzelost', heal: 'k6 dní', lethal: 'Ne', note: '-1 OSOBNOST' },
-            { min: 32, max: 35, effect: 'Noční můry', heal: 'k6 dní', lethal: 'Ne', note: 'Hod na EMPATII při spánku' },
-            { min: 36, max: 41, effect: 'Ponocování', heal: '2k6 dní', lethal: 'Ne', note: 'Spánek jen ve dne' },
-            { min: 42, max: 43, effect: 'Fóbie', heal: '2k6 dní', lethal: 'Ne', note: 'Zranění bystrosti při kontaktu' },
-            { min: 44, max: 45, effect: 'Opilectví', heal: '3k6 dní', lethal: 'Ne', note: 'Musíš pít alkohol' },
-            { min: 46, max: 51, effect: 'Klaustrofobie', heal: '2k6 dní', lethal: 'Ne', note: 'Zranění ve stísněném prostoru' },
-            { min: 52, max: 52, effect: 'Chorobné lhaní', heal: '2k6 dní', lethal: 'Ne', note: 'Musíš lhát' },
-            { min: 53, max: 54, effect: 'Stihomam', heal: '2k6 dní', lethal: 'Ne', note: 'Někdo po tobě jde' },
-            { min: 55, max: 55, effect: 'Bludy', heal: '3k6 dní', lethal: 'Ne', note: 'Věříš nesmyslům' },
-            { min: 56, max: 56, effect: 'Halucinace', heal: '3k6 dní', lethal: 'Ne', note: 'Vidíš přeludy' },
-            { min: 61, max: 62, effect: 'Pozměněná osobnost', heal: 'Trvalé', lethal: 'Ne', note: 'Změna povahy' },
-            { min: 63, max: 63, effect: 'Ztráta paměti', heal: 'k6 dní', lethal: 'Ne', note: 'Ztráta vzpomínek' },
-            { min: 64, max: 65, effect: 'Katatonie', heal: 'k6 dní', lethal: 'Ne', note: 'Netečnost' },
-            { min: 66, max: 66, effect: 'Infarkt', heal: '-', lethal: 'OKAMŽITÁ SMRT', note: 'Konec.' },
+            row(11, 16, 'Chvění', 'k6 dní', '-1 ke všem hodům na Obratnost', { mods: [attribute('agility', -1)] }),
+            row(21, 21, 'Bílé vlasy', 'Trvalé', 'Žádný další efekt'),
+            row(22, 24, 'Nervozita', 'k6 dní', '-1 ke všem hodům na Bystrost', { mods: [attribute('wits', -1)] }),
+            row(25, 31, 'Rozmrzelost', 'k6 dní', '-1 ke všem hodům na Osobnost', { mods: [attribute('empathy', -1)] }),
+            row(32, 35, 'Noční můry', 'k6 dní', 'Každý čtvrtden spánku hod na Empatii, při neúspěchu se spánek nepočítá', { rules: ['nightmares'] }),
+            row(36, 41, 'Ponocování', '2k6 dní', 'Spát dokážeš jen za světla', { rules: ['daySleep'] }),
+            row(42, 43, 'Fóbie', '2k6 dní', '1 zranění Bystrosti každé kolo na krátkou vzdálenost od toho, co tě zlomilo'),
+            row(44, 45, 'Opilectví', '3k6 dní', 'Každý den musíš pít, jinak 1 zranění Obratnosti', { rules: ['drunkard'] }),
+            row(46, 51, 'Klaustrofobie', '2k6 dní', '1 zranění Bystrosti každou směnu ve stísněném prostoru'),
+            row(52, 52, 'Chorobné lhaní', '2k6 dní', 'Lžeš o všem a neumíš přestat'),
+            row(53, 54, 'Stihomam', '2k6 dní', 'Jsi si jistý, že po tobě někdo jde'),
+            row(55, 55, 'Bludy', '3k6 dní', 'Pevně věříš něčemu, co vůbec není pravda'),
+            row(56, 56, 'Halucinace', '3k6 dní', 'Každý čtvrtden hod na Empatii, při neúspěchu vidíš silný přelud', { rules: ['hallucinations'] }),
+            row(61, 62, 'Pozměněná osobnost', 'Trvalé', 'Povaha se ti od základu změní, dohodni se s Vypravěčem'),
+            row(63, 63, 'Ztráta paměti', 'k6 dní', 'Nevíš, kdo jsi ani kdo jsou ostatní'),
+            row(64, 65, 'Katatonie', 'k6 dní', 'Zíráš do prázdna a na nic nereaguješ', { rules: ['prone'] }),
+            death(66, 66, 'Infarkt', 'Srdce ti puklo hrůzou.')
         ]
     }
 };
+
+/* Zranenia mimo tabuliek (str. 199): oheň, jed, pád… */
+export const NON_TYPICAL_INJURY = row(0, 0, 'Netypické zranění', '-', 'Jsi v bezvědomí, dokud tě někdo nevyléčí, nebo nezemřeš', lethal('k6 dní', { rules: ['prone'] }));
+
+export const CRIT_TYPES = [
+    { id: 'slash', label: 'Řezná', icon: 'Slash' },
+    { id: 'blunt', label: 'Tupá', icon: 'Blunt' },
+    { id: 'stab', label: 'Bodná', icon: 'Stab' },
+    { id: 'horror', label: 'Hrůza', icon: 'Ghost' },
+    { id: 'other', label: 'Jiná', icon: 'Flame' }
+];

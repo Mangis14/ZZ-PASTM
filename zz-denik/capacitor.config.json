@@ -2,8 +2,13 @@
   "appId": "com.zz.denik",
   "appName": "ZZ Deník",
   "webDir": "dist",
-  "backgroundColor": "#f7f1e6",
+  "backgroundColor": "#14130f",
   "server": {
     "androidScheme": "https"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
   }
 }

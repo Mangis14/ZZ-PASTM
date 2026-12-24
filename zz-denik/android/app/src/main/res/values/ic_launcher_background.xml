@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Papier pod znakom, rovnaký ako PAPER v scripts/build_art.mjs -->
+    <color name="ic_launcher_background">#e9dfc8</color>
 </resources>

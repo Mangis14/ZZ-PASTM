@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>cs</string>
 	<key>CFBundleDisplayName</key>
-        <string>ZZ Deník</string>
+	<string>ZZ Deník</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,6 +22,41 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>kostky</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Hodit kostkami</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>dice.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>boj</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Boj</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>shield.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>vyprava</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Výprava</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>map.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>hledat</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Hledat</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>magnifyingglass</string>
+		</dict>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

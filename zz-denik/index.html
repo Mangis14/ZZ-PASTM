@@ -3,61 +3,66 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#fdfaf3" />
-  <title>Zapovězené Země - Deník</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Zapovězené země – deník</title>
+  <meta name="description" content="Deník postavy pro Zapovězené země: kostky, boj, výprava, kouzla a pravidla vaší družiny." />
+  <meta name="theme-color" content="#1c1610" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ZZ Deník" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <style>
+    .boot { position: fixed; inset: 0; display: grid; place-items: center; background: #e8ddc4; }
+    .dark .boot { background: #15130f; }
+    .boot img { width: 132px; height: 132px; opacity: 0; animation: boot .4s .35s ease-out forwards; }
+    @keyframes boot { to { opacity: 1; } }
+    .boot-error { max-width: 380px; padding: 24px; font: 17px/1.4 Georgia, serif; color: #221a11; }
+    .dark .boot-error { color: #f1e6cd; }
+    .boot-error h1 { font-size: 27px; margin: 0 0 8px; }
+    .boot-error button { min-height: 52px; margin: 16px 0; padding: 0 22px; border: 0; background: #8a4513; color: #fbf1dc; font: 700 17px Georgia, serif; }
+    .boot-error pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; opacity: .7; }
+  </style>
   <script>
-    // Téma sa musí nastaviť pred prvým vykreslením, inak používateľ
-    // tmavého režimu uvidí svetlé bliknutie. Bez uloženej voľby sa
-    // preberá systémové nastavenie (prefers-color-scheme).
+    // Téma pred prvým vykreslením, inak by tmavý režim blikol svetlou.
     (function () {
       try {
         var stored = localStorage.getItem('fl_theme');
-        var dark = stored
-          ? stored === 'dark'
-          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
         if (dark) document.documentElement.classList.add('dark');
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#1a2030' : '#fdfaf3');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#0a0907' : '#1c1610');
       } catch (e) { /* prvý štart bez prístupného localStorage */ }
     })();
 
-    // Záchranná obrazovka pre neodchytené chyby — v dizajne aplikácie,
-    // s možnosťou reštartu; technické detaily sú zbalené.
+    // Keď sa denník vôbec nerozbehne. Po štarte už chyby rieši ErrorBoundary.
     (function () {
-      function showFatalError(message, detail) {
-        try {
-          if (document.getElementById('fl-fatal-error')) return;
-          var dark = document.documentElement.classList.contains('dark');
-          var overlay = document.createElement('div');
-          overlay.id = 'fl-fatal-error';
-          overlay.setAttribute('role', 'alert');
-          overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:' + (dark ? '#0d1118' : '#f7f1e6') + ';color:' + (dark ? '#e4ddd0' : '#2c2419') + ';font-family:Lato,sans-serif;';
-          overlay.innerHTML =
-            '<div style="max-width:420px;width:100%;text-align:center;">' +
-            '<div style="font-size:40px;margin-bottom:12px;">&#9888;&#65039;</div>' +
-            '<h2 style="font-size:20px;font-weight:700;margin:0 0 8px;">Něco se pokazilo</h2>' +
-            '<p style="font-size:14px;opacity:.75;margin:0 0 20px;">Deník narazil na neočekávanou chybu. Vaše postavy zůstávají uložené v zařízení.</p>' +
-            '<button onclick="location.reload()" style="min-height:48px;padding:0 28px;border:none;border-radius:24px;background:#9c6b3c;color:#fff;font-size:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;">Restartovat deník</button>' +
-            '<details style="margin-top:20px;text-align:left;font-size:11px;opacity:.6;"><summary style="cursor:pointer;">Technické detaily</summary><pre style="white-space:pre-wrap;word-break:break-word;margin-top:8px;">' + message + '\n' + (detail || '') + '</pre></details>' +
-            '</div>';
-          (document.body || document.documentElement).appendChild(overlay);
-        } catch (e) { /* nech pôvodná chyba nezanikne v handleri */ }
+      function fail(message) {
+        var boot = document.querySelector('.boot');
+        if (!boot || boot.querySelector('.boot-error')) return;
+        boot.innerHTML = '<div class="boot-error" role="alert"><h1>Deník se nepodařilo otevřít</h1>Postavy zůstávají uložené v tomhle zařízení.<br><button type="button">Zkusit znovu</button><pre></pre></div>';
+        boot.querySelector('button').onclick = function () { location.reload(); };
+        boot.querySelector('pre').textContent = message;
       }
-
-      window.addEventListener('error', function (e) {
-        showFatalError(String(e.message || e), (e.filename || '') + ':' + (e.lineno || '') + '\n' + (e.error && e.error.stack ? e.error.stack : ''));
-      });
-      window.addEventListener('unhandledrejection', function (event) {
-        showFatalError('Unhandled rejection: ' + String(event.reason), event.reason && event.reason.stack ? event.reason.stack : '');
+      addEventListener('error', function (event) {
+        var source = event.target && event.target.tagName;
+        if (source && source !== 'SCRIPT') return;
+        fail(event.error && event.error.stack || event.message || 'Nenačetl se soubor ' + event.target.src);
+      }, true);
+      addEventListener('unhandledrejection', function (event) {
+        fail(String(event.reason && event.reason.stack || event.reason));
       });
     })();
   </script>
 </head>
 
-<body class="overflow-x-hidden">
-  <div id="root"></div>
+<body>
+  <div id="root">
+    <div class="boot"><img src="./icons/favicon.svg" alt="" /></div>
+  </div>
+  <noscript>Deník potřebuje JavaScript.</noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

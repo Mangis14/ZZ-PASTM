@@ -1,40 +1,85 @@
 # ZZ Denník
 
-Mobilný a webový denník postavy pre stolovú RPG hru Forbidden Lands / Zapovězené země. Aplikácia je postavená na Reacte, Vite, Tailwind CSS a Capacitore a je pripravená na používanie v prehliadači aj na Androide.
+Denník postavy pre stolovú hru Forbidden Lands / Zapovězené země. Hádže kockami, stráži boj, výpravu, zásoby aj zranenia a počíta podľa pravidiel našej skupiny. Beží v telefóne (Android, iOS), v prehliadači aj bez internetu.
 
-## Hlavné funkcie
+## Čo vie
 
-- Správa viacerých postáv a sprievodca vytvorením novej postavy.
-- Responzívny Denník s dlaždicami pre profil, vlastnosti, stavy, boj, inventár, zdroje, talenty, kúzla a poznámky.
-- Tri vizuálne stavy vlastností: zdravá, poškodená a vyradená.
-- Personalizácia Denníka:
-  - zbalenie a rozbalenie jednotlivých dlaždíc,
-  - uloženie preferovaného prehľadu,
-  - zmena poradia dlaždíc podržaním,
-  - obnovenie predvoleného rozloženia,
-  - režim Hra, ktorý skryje editačné prvky.
-- Plynulé presúvanie dlaždíc bez nechceného označovania textu.
-- Android tlačidlo Späť najprv presunie stránku hore, potom sa vráti na Denník a na úvodnej obrazovke ponúkne úplné ukončenie aplikácie.
-- Spodná navigácia sa automaticky skryje pri každom otvorenom dialógu alebo module.
-- Klikateľný horný stavový panel s vlastnosťami, stavmi, vôľou, záťažou a farebným mešcom.
-- Výpočet záťaže z maximálnej Sily a bonusov talentu Soumar.
-- Odstraňovanie použitých aj prázdnych slotov inventára a potvrdené vyčistenie celého inventára.
-- Prehľad zboží s viacnásobným výberom kategórií, vyhľadávaním, filtrami, radením a uložením posledného filtra.
-- Filter talentu Cesta mnoha věcí (stupne I.–III., body vôle, Duševní síla půlelfov).
-- Automatické priradenie rodového talentu podľa rodu a záložka Rodové v talentoch.
-- Kniha kúziel s kategóriami podľa školy mágie, viacnásobným výberom škôl, filtrami stupňa a naučených kúziel.
-- Vyhľadávanie medzi naučenými kúzlami priamo v Denníku.
-- Pridávanie viacerých talentov alebo kúziel bez zatvorenia výberového okna.
-- Export a import dát postáv.
-- Svetlý a tmavý režim.
+**Deník** – vlastnosti a dovednosti na jednej obrazovke. Ťuknutie na dovednosť pripraví hod so všetkými bonusmi, ktoré práve platia (výbava, talenty, zranenia, tma, účinky). Pod tabuľou sú záložky Výbava, Zásoby, Talenty, Kouzla, Zvířata, Postava a Zápisky; poradie aj viditeľnosť si nastaví každá postava zvlášť.
 
-Hlavné sekcie sa prepínajú okamžite cez spodnú navigáciu. Swipe navigácia a horizontálne slide animácie boli odstránené kvôli plynulejšiemu používaniu na telefóne.
+**Kocky** – pečať v strede lišty je na dotyk z každej stránky. Kocky sa kotúľajú v priestore, ukážu šancu na úspech pred hodom aj po skúšaní šťastia, a po hode appka sama odpíše opotrebenie, zranenie, Vôľu a zásoby. Volná hrsť, k6 až k12 aj k66.
+
+**Boj** – karta iniciatívy, dlhá a krátka akcia, kolá, útoky podľa zbraní v rukách, odrazenie, úhyb, zteč, útok strachom, zásah do tela so zbrojou, vyradenie, kritické zranenia s tabuľkami a odpočtom liečenia.
+
+**Výprava** – štvrtiny dňa, počasie, terén, hexy, svetlo, jedlo, voda a spánok. Pochod aj jazda, hliadka, tábor, lov, rybárčenie, hľadanie potravy a ich nehody.
+
+**Výroba** – z veci v Zboží, z talentu aj z batohu. Appka porovná suroviny, náradie a talent, ponúkne opracovanie surovín, lektvary, jedy a farbenie, zaráta dlhšiu prácu a po hode odpíše, čo sa spotrebovalo. Oceľ, kosť, hodváb a ďalšie špeciálne suroviny majú vo výrobku účinok z našej tabuľky; oprava vezme surovinu, z ktorej vec je.
+
+**Tvrz** – založenie alebo kúpa, 33 stavieb z Príručky aj vlastné, sklad, pokladnica, stáda, najatí ľudia a ich týždenná práca, údržba, udalosti a bitka kolo po kole. Obraz tvrze rastie so stavbami a mení sa s dennou dobou, ročným obdobím aj počasím.
+
+**Knihy** – Zboží, Talenty, Kouzla, Pravidla, Tvrz, Kronika, Počasí, Postavy a Nastavení. Zboží vie filtrovať, nakupovať z mešca, zjednávať a ukázať, na čo máš a čo vieš vyrobiť.
+
+**Postavy** – viac postáv, sprievodca tvorbou postavy vrátane kúziel a výbavy, zálohy do súboru alebo zdieľaním.
+
+Ďalej: hľadanie čohokoľvek jedným poľom (aj bez diakritiky, s preklepom a po slovensky), krok späť pre každú zmenu, kronika toho, čo sa stalo, svetlý vzhľad Pergamen a tmavý Noc u ohně.
+
+## Poradie pravidiel
+
+Keď sa zdroje líšia, platí vyšší:
+
+1. domáce pravidlá skupiny (`References/Pravidla - homebrew změny (reforged).docx`),
+2. naše talenty, kúzla, tovar a kritické zranenia (ďalšie dokumenty v `References/`),
+3. Príručka hráča.
+
+V hode aj v knihe pravidiel je pri každom riadku napísané, odkiaľ je (Domácí, Talent, Příručka, Výbava). Automatické bonusy sa dajú v hode vypnúť – posledné slovo má Vypravěč.
+
+Miesta, kde sa domáce pravidlo dá čítať dvoma spôsobmi, sa prepínajú v Nastaveniach: *Jedna kostka za talent* (k8 z vyššieho stupňa nahradí +1 toho istého talentu, pôvodne zapnuté) a *Kouzla podle stupňů školy* (ako sa počíta strop zapamätaných kúziel).
+
+## Ovládanie
+
+- Listy sa zatvárajú stiahnutím dole, krížikom, tlačidlom Späť alebo klávesom Esc.
+- Šípka v hlavičke vráti poslednú zmenu, lupa hľadá všade.
+- Späť na Androide zatvorí list, potom sa vráti do denníka a nakoniec appku odloží na pozadie.
+- Podržanie ikony appky ponúkne Kostky, Boj, Výprava a Hledat.
+- Na počítači: `1`–`4` stránky, `K` kocky, `/` alebo `F` hľadanie, `Ctrl+Z` späť.
+
+## Lokálne spustenie
+
+Požiadavky: Node.js 22 alebo novší a npm.
+
+```powershell
+npm install
+npm run dev
+```
+
+Testy a produkčný web build:
+
+```powershell
+npm test
+npm run build
+```
+
+Webový build je aj inštalovateľná appka (PWA): pri prvom otvorení sa uloží do zariadenia a ďalej funguje bez internetu. Prehliadač na to vyžaduje `https` alebo `localhost`.
+
+## Ako je to poskladané
+
+| Priečinok | Čo v ňom je |
+|---|---|
+| `src/rules/` | Pravidlá hry ako čisté funkcie, bez Reactu. Každé má testy v `tests/`. |
+| `src/data/` | Tabuľky: kritické zranenia, magické nehody, počasie, rody, povolania, text pravidiel. |
+| `src/state/` | Stav a ukladanie; `actions/` sú zmeny postavy (hod, zásah, odpočinok, nákup…). |
+| `src/screens/`, `src/layers/`, `src/parts/` | Stránky, vysúvacie listy a ich spoločné časti. |
+| `src/ui/`, `src/dice3d/` | Vlastné prvky, ikony, zvuky a kocky vo WebGL. |
+| `src/shell/`, `src/native/` | Hlavička, navigácia, vrstvy; vibrácie, súbory, skratky, displej, offline. |
+| `src/goods/`, `src/context/` | Zboží (filtre, účinky) a načítanie katalógu. |
+| `scripts/` | Zoštíhlenie katalógu, offline režim, import dokumentov, kreslenie grafiky. |
+
+Ikony appky, úvodnú obrazovku, papier aj rezané okraje kreslí `node scripts/build_art.mjs` z vlastných ciest. V appke nie sú cudzie obrázky ani knižnica ikon.
 
 ## Katalóg a Google Drive
 
 Zboží, talenty, povolania a kúzla sa načítavajú cez katalógový import. Aktuálne zdrojové dokumenty sa synchronizujú z Google Drive, transformujú do jednotného katalógu a ukladajú do `backend/data/catalog.json`.
 
-Android a offline režim používajú pribalený posledný transformovaný katalóg, takže mobilný build funguje aj bez dostupného backendu.
+Aplikácia štandardne používa len pribalený katalóg: pri builde ho `scripts/runtimeCatalog.js` z `backend/data/catalog.json` zoštíhli (len polia, ktoré appka číta) a Vite ho vloží ako samostatný chunk načítaný hneď po štarte. Je súčasťou buildu aj APK, takže Android a offline režim fungujú bez backendu. Samotný `catalog.json` zostáva úplný (import, backend, `scripts/compare_zbozi`).
 
 ```powershell
 npm run catalog:sync-google
@@ -46,33 +91,35 @@ Samotný import lokálnych zdrojov:
 npm run catalog:import
 ```
 
-Lokálny katalógový backend:
+Lokálny katalógový backend (voliteľný, len na vývoj katalógu):
 
 ```powershell
 npm run backend:dev
 ```
 
-## Lokálne spustenie
-
-Požiadavky:
-
-- Node.js
-- npm
-
 ```powershell
-npm install
-npm run dev
+npm run dev:api
 ```
 
-Produkčný web build:
+`npm run dev:api` spustí Vite v režime `api` (`.env.api` nastaví `VITE_CATALOG_API=1`): appka si katalóg načíta cez `/api/catalog/bootstrap` (proxy na port 8787) a dole v Nastaveniach ukáže časť „Katalog (vývoj)“ s tlačidlami Obnovit, Import a Google Sync. Bez tohto prepínača – bežné `npm run dev`, `npm run build` aj Android – appka na `/api` nič neposiela. V natívnej appke je backend vypnutý vždy.
 
-```powershell
-npm run build
-```
+## Ukladanie
+
+Všetko zostáva v zariadení, v `localStorage`. Postavy (`fl_characters`) sa zapisujú 400 ms po poslednej zmene a hneď pri odchode appky do pozadia, pred prepnutím, vytvorením, zmazaním, importom či exportom. Bodka pri mene v hlavičke svieti, kým zmena nie je zapísaná. Keď je denník otvorený v dvoch oknách, preberú si zmeny navzájom.
+
+Zálohy sú v Knihy → Postavy: súbor, zdieľanie alebo text. Staršie zálohy sa dajú načítať tiež. Pri prvom otvorení dát zo staršej verzie si appka odloží ich pôvodnú podobu („Data ze staré verze“).
+
+## Verzia
+
+Číslo verzie je na štyroch miestach a musí sedieť; `npm test` to stráži:
+
+- `package.json` a `package-lock.json`,
+- `versionName` (a o jedna vyšší `versionCode`) v `android/app/build.gradle`,
+- `MARKETING_VERSION` (a `CURRENT_PROJECT_VERSION`) v `ios/App/App.xcodeproj/project.pbxproj`.
 
 ## Android
 
-Po každej zmene webovej aplikácie treba vytvoriť produkčný build a synchronizovať ho do Capacitor Android projektu:
+Po každej zmene webovej aplikácie treba vytvoriť produkčný build a synchronizovať ho do Capacitor Android projektu. Treba JDK 21 a Android SDK 36; appka beží od Androidu 7.
 
 ```powershell
 npm run build
@@ -89,12 +136,33 @@ android/app/build/outputs/apk/debug/app-debug.apk
 
 Projekt `android/` je možné následne otvoriť priamo v Android Studio a aplikáciu spustiť na telefóne alebo emulátore.
 
+### Hotové APK z GitHub Actions
+
+Workflow `.github/workflows/android-build.yml` (v koreni repa) zostaví APK pri každom pushi do `main`, ktorý mení `zz-denik/`, pri pushi tagu `v*` aj ručne (Actions → Build Android APK → Run workflow).
+
+- **Posledný build:** GitHub → záložka **Actions** → posledný úspešný beh *Build Android APK* → sekcia **Artifacts** → `ZZ-Denik-<verzia>` (zip s APK, drží sa 30 dní).
+- **Vydanie:** po pushi tagu, napr. `git tag v2.0.0 && git push origin v2.0.0`, vznikne **Release** s priloženým `ZZ-Denik-<verzia>.apk`. Tag musí sedieť s verziou v `package.json`.
+
+APK je podpísané stabilným debug kľúčom `android/app/debug.keystore` (verejný, len na sideload), takže každá ďalšia verzia sa nainštaluje cez predchádzajúcu. Staršie APK (`FL_1.8.x.apk`) boli podpísané iným kľúčom, preto prvá inštalácia cez ne skončí chybou „Aplikácia nebola nainštalovaná“ („App not installed“). V tom prípade: v starej appke exportuj postavy (Správa dat → export), starú appku odinštaluj, nainštaluj nové APK a postavy načítaj späť (Knihy → Postavy → Načíst).
+
+## iOS
+
+Projekt je v `ios/` a beží od iOS 15. Zostaviť sa dá len na Macu s Xcode a CocoaPods:
+
+```bash
+npm run build
+npx cap sync ios
+npx cap open ios
+```
+
+V Xcode treba pri prvom spustení vybrať vlastný podpisový tím (Signing & Capabilities).
+
 ## Technológie
 
-- React 18
-- Vite 5
-- Tailwind CSS
-- Capacitor 8
+- React 18, Vite 5, Tailwind CSS 3
+- Capacitor 8 (Android, iOS)
+- WebGL bez knižnice (kocky), Web Audio (zvuky)
+- Písma Alegreya, Alegreya Sans a Grenze Gotisch, pribalené v appke
 - Node.js katalógový backend
 
 ## Zmeny

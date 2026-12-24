@@ -1,4 +1,5 @@
-import { effectiveWillpower, hasPsychicPower } from './kin';
+import { lentTalentRank } from '../rules/effects.js';
+import { effectiveWillpower, hasPsychicPower } from './kinModel.js';
 
 // Půlelf (Duševní síla) – rozpoznání rodu i talentu sdílí utils/kin.
 export const isHalfElf = hasPsychicPower;
@@ -8,6 +9,8 @@ export const getEffectiveWillpower = (char, spent) => {
     const safeSpent = Math.max(0, Number(spent) || 0);
     return effectiveWillpower(safeSpent, hasPsychicPower(char));
 };
+/* Koľko Vůle treba zaplatiť, aby sa počítala za `cost`. */
+export const willpowerCost = (char, cost) => (hasPsychicPower(char) ? Math.max(1, cost - 1) : cost);
 
 const normalizeTalentId = (talentId) => String(talentId || '')
     .toLocaleLowerCase('cs-CZ')
@@ -17,20 +20,13 @@ export const getTalentRank = (char, talentId) => {
     const normalizedId = normalizeTalentId(talentId);
     const talent = (Array.isArray(char?.talents) ? char.talents : [])
         .find(item => normalizeTalentId(item?.id) === normalizedId);
-    return Math.max(0, Number(talent?.rank) || 0);
+    return Math.max(0, Number(talent?.rank) || 0, lentTalentRank(char, id => normalizeTalentId(id) === normalizedId));
 };
 
+/* `resultLabel` je popiska pod číslom: jedna pre všetky počty, alebo tri tvary. */
+const WILL = ['účinný bod vůle', 'účinné body vůle', 'účinných bodů vůle'];
+const HEALED = ['bod vlastnosti', 'body vlastnosti', 'bodů vlastnosti'];
 const TALENT_ACTIONS = {
-    travic: [
-        {
-            id: 'poisoner-craft',
-            minRank: 1,
-            type: 'poison-roll',
-            title: 'Vyrobit jed',
-            description: 'Zvol typ jedu a vyrob ho hodem na Řemesla nebo Léčení. První úspěch jed vyrobí, další úspěchy zvýší jeho účinnost.',
-            requiresWillpower: false
-        }
-    ],
     path_of_poison: [
         {
             id: 'poison-path-craft',
@@ -44,20 +40,12 @@ const TALENT_ACTIONS = {
     ],
     path_of_praise: [
         {
-            id: 'praise-heal',
-            minRank: 1,
-            type: 'heal',
-            title: 'Chvalozpěv',
-            description: 'Rozděl účinek mezi poškozené vlastnosti postavy.',
-            resultLabel: 'bodů vlastnosti'
-        },
-        {
             id: 'praise-transfer',
             minRank: 3,
             type: 'effect',
             title: 'Předat vůli',
             description: 'Předá skutečně utracené body vůle společníkovi.',
-            resultLabel: 'předané vůle',
+            resultLabel: ['předaný bod vůle', 'předané body vůle', 'předaných bodů vůle'],
             useEffectiveWillpower: false
         }
     ],
@@ -68,8 +56,7 @@ const TALENT_ACTIONS = {
             type: 'money',
             title: 'Zpěv o peníze',
             description: 'Získáš stříbrňáky podle účinku utracené vůle.',
-            resultLabel: 'stříbrných',
-            currency: 'silver'
+            resultLabel: ['stříbrný', 'stříbrné', 'stříbrných']
         },
         {
             id: 'song-damage',
@@ -90,16 +77,6 @@ const TALENT_ACTIONS = {
             resultLabel: 'zranění Bystrosti'
         }
     ],
-    path_of_the_blade: [
-        {
-            id: 'blade-damage',
-            minRank: 3,
-            type: 'effect',
-            title: 'Posílit útok zblízka',
-            description: 'Přidá bonusové zranění k útoku zblízka.',
-            resultLabel: 'bonusového zranění'
-        }
-    ],
     path_of_the_shield: [
         {
             id: 'shield-reduction',
@@ -107,17 +84,7 @@ const TALENT_ACTIONS = {
             type: 'effect',
             title: 'Zmírnit zranění po odražení',
             description: 'Sníží příchozí zranění po úspěšném odražení.',
-            resultLabel: 'sníženého zranění'
-        }
-    ],
-    path_of_the_knight: [
-        {
-            id: 'knight-damage',
-            minRank: 3,
-            type: 'effect',
-            title: 'Posílit útok ze sedla',
-            description: 'Přidá bonusové zranění k útoku zblízka ze sedla.',
-            resultLabel: 'bonusového zranění'
+            resultLabel: 'zranění méně'
         }
     ],
     path_of_the_companion: [
@@ -126,8 +93,8 @@ const TALENT_ACTIONS = {
             minRank: 2,
             type: 'heal',
             title: 'Pomoc společníka',
-            description: 'Zvíře obnoví vlastnosti, když je postava vyřazena.',
-            resultLabel: 'bodů vlastnosti',
+            description: 'Jsi vyřazený a zvíře ti pomůže vstát. Za každou Vůli bod vlastnosti, která klesla na nulu.',
+            resultLabel: HEALED,
             requireBroken: true
         }
     ],
@@ -137,39 +104,9 @@ const TALENT_ACTIONS = {
             minRank: 2,
             type: 'heal',
             title: 'Pomoc šelmy',
-            description: 'Šelma obnoví vlastnosti, když je postava vyřazena.',
-            resultLabel: 'bodů vlastnosti',
+            description: 'Jsi vyřazený a zvíře ti pomůže vstát. Za každou Vůli bod vlastnosti, která klesla na nulu.',
+            resultLabel: HEALED,
             requireBroken: true
-        }
-    ],
-    path_of_the_arrow: [
-        {
-            id: 'arrow-damage',
-            minRank: 3,
-            type: 'effect',
-            title: 'Posílit zásah šípem',
-            description: 'Přidá bonusové zranění k úspěšnému zásahu střelnou zbraní.',
-            resultLabel: 'bonusového zranění'
-        }
-    ],
-    path_of_dexterity: [
-        {
-            id: 'dexterity-damage',
-            minRank: 2,
-            type: 'effect',
-            title: 'Posílit lehkou zbraň',
-            description: 'Přidá bonusové zranění při použití Zlodějiny v boji.',
-            resultLabel: 'bonusového zranění'
-        }
-    ],
-    path_of_shadows: [
-        {
-            id: 'shadows-damage',
-            minRank: 1,
-            type: 'effect',
-            title: 'Posílit útok ze zálohy',
-            description: 'Přidá bonusové zranění k útoku ze zálohy.',
-            resultLabel: 'bonusového zranění'
         }
     ],
     path_of_destruction: [
@@ -179,7 +116,7 @@ const TALENT_ACTIONS = {
             type: 'effect',
             title: 'Posílit ničení předmětu',
             description: 'Přidá bonusové poškození ničenému předmětu.',
-            resultLabel: 'bonusového poškození předmětu'
+            resultLabel: 'poškození předmětu navíc'
         }
     ],
     path_of_fate: [
@@ -189,7 +126,7 @@ const TALENT_ACTIONS = {
             type: 'effect',
             title: 'Zázračné vyhnutí',
             description: 'Sníží utržené zranění po hodu na zbroj.',
-            resultLabel: 'sníženého zranění'
+            resultLabel: 'zranění méně'
         },
         {
             id: 'fate-actions',
@@ -197,7 +134,7 @@ const TALENT_ACTIONS = {
             type: 'effect',
             title: 'Zpomalení času',
             description: 'Získáš bojové akce navíc v tomto kole.',
-            resultLabel: 'akcí navíc',
+            resultLabel: ['akce navíc', 'akce navíc', 'akcí navíc'],
             maxSpent: 3
         }
     ],
@@ -207,8 +144,8 @@ const TALENT_ACTIONS = {
             minRank: 3,
             type: 'effect',
             title: 'Posílit útok psa',
-            description: 'Přidá bonusové zranění k útoku psa.',
-            resultLabel: 'bonusového zranění'
+            description: 'Pes zasáhl zblízka: každá Vůle přidá jeho ráně 1 zranění.',
+            resultLabel: 'zranění navíc'
         }
     ],
     path_of_the_commander: [
@@ -217,18 +154,8 @@ const TALENT_ACTIONS = {
             minRank: 2,
             type: 'effect',
             title: 'Ochraň společníky',
-            description: 'Zabrání kritickému zranění strachem u společníků.',
-            resultLabel: 'ochráněných společníků'
-        }
-    ],
-    path_of_the_killer: [
-        {
-            id: 'killer-damage',
-            minRank: 1,
-            type: 'effect',
-            title: 'Posílit útok zabijáka',
-            description: 'Přidá bonusové zranění k útoku ze zálohy lehkou zbraní.',
-            resultLabel: 'bonusového zranění'
+            description: 'Strach zasáhl spojence na krátkou vzdálenost. Vůle za každého: zůstane vyřazený, ale bez kritického zranění. Další Vůle ho udrží na 1 bodu Bystrosti.',
+            resultLabel: WILL
         }
     ],
     path_of_many_things: [
@@ -238,7 +165,8 @@ const TALENT_ACTIONS = {
             type: 'item',
             title: 'Najít předmět',
             description: 'Vyber předmět, který odpovídá úrovni talentu a utracené vůli.',
-            resultLabel: 'předmět'
+            // Koľko smie najdrahší predmet stáť.
+            resultLabel: rank => (rank >= 3 ? ['zlatý nejvýš', 'zlaté nejvýš', 'zlatých nejvýš'] : ['stříbrný nejvýš', 'stříbrné nejvýš', 'stříbrných nejvýš'])
         }
     ]
 };
