@@ -114,9 +114,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Nainštaluje APK do emulátora vedľa starej 1.8.6 a prejde appku ako hráč.
+  # Nainštaluje APK do emulátora vedľa starej 1.8.6 a prejde appku ako hráč. Vydanie na to
+  # nečaká: tag patrí na commit, ktorý sa už takto vyskúšal vo vetve.
   emulator:
     name: Try on Android (API ${{ matrix.api-level }})
+    if: "!startsWith(github.ref, 'refs/tags/')"
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -124,42 +126,22 @@ jobs:
       fail-fast: false
       matrix:
         api-level: [34, 35, 36]
-    permissions:
-      contents: read
-      checks: read
 
     steps:
-      # Tag sa dáva na commit, ktorý už skúškou vo vetve prešiel, druhýkrát ju netreba.
-      - name: Look for an earlier pass
-        id: earlier
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NAME: Try on Android (API ${{ matrix.api-level }})
-        run: |
-          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" | jq --arg name "$NAME" '[.check_runs[] | select(.name == $name and .conclusion == "success")] | length') || PASSED=0
-          if [ "${PASSED:-0}" -gt 0 ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=$NAME::Tento commit už skúškou prešiel."
-          fi
-
       - name: Checkout
-        if: steps.earlier.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        if: steps.earlier.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Download APK artifact
-        if: steps.earlier.outputs.skip != 'true'
         uses: actions/download-artifact@v4
         with:
           name: ZZ-Denik-${{ needs.build.outputs.version }}
 
       - name: Enable KVM
-        if: steps.earlier.outputs.skip != 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -167,7 +149,6 @@ jobs:
 
       - name: Walk through the app
         id: walk
-        if: steps.earlier.outputs.skip != 'true'
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -200,7 +181,7 @@ jobs:
           script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
 
       - name: Upload screenshots
-        if: always() && steps.earlier.outputs.skip != 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Obrazovky-API-${{ matrix.api-level }}
@@ -211,7 +192,7 @@ jobs:
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, emulator]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -178,21 +178,28 @@ const log = (pattern, buffers, ...rest) => {
 // Čo sa dialo s oknami a procesmi: štarty, obnovenia, pády, nedostatok pamäte.
 const LIFE = /am_(proc_died|kill|crash|anr|low_memory)|wm_(create|relaunch|destroy|finish)\w*|configuration_changed/;
 
-/* Ťukne na „Kopírovat text“ a vráti, či to appka zvládla a čo presne kopírovala. */
+/* Ťukne na „Kopírovat text“ a vráti, čo na to appka povedala a čo presne kopírovala. */
 const copyBackup = async () => {
     await run(`(() => {
         const clip = navigator.clipboard;
         const write = clip.writeText.bind(clip);
         clip.writeText = (value) => { window.__zaloha = value; return write(value); };
+        // Hlásenie do pár sekúnd zmizne, pomalý systém by ho nestihol prečítať.
+        window.__hlasenie = '';
+        new MutationObserver(() => { window.__hlasenie ||= document.body.innerText.match(/Zkopírováno|Kopírování selhalo|to nepovedlo/i)?.[0] || ''; })
+            .observe(document.body, { subtree: true, childList: true, characterData: true });
         return 1;
     })()`);
     await tap('Kopírovat text');
     let said = '';
-    await waitFor('odpoveď na kopírovanie', async () => { said = (await text('body')).match(/Zkopírováno|Kopírování selhalo|to nepovedlo/i)?.[0]; return said; }, 10);
+    for (let turn = 0; turn < 40 && !said; turn += 1) {
+        await sleep(250);
+        said = await run('window.__hlasenie');
+    }
     const backup = await run(`window.__zaloha || ''`);
     // Android potom pár sekúnd ukazuje náhľad schránky a ten by zachytil ďalšie dotyky.
     await sleep(8000);
-    return { worked: /^zkopírováno/i.test(said), backup };
+    return { said, worked: /^zkopírováno/i.test(said), backup };
 };
 /* Otvorí pole na zálohu a vloží doň schránku ako z klávesnice (alebo daný text). */
 const pasteBackup = async (backup = '') => {
@@ -247,7 +254,7 @@ const walk = async () => {
         await tap('Celá záloha');
         old = await copyBackup();
         if (!old.backup) throw new Error('Stará appka nedala žiadnu zálohu.');
-        return old.worked ? 'cez schránku' : 'jej schránka v tomto starom WebView nejde, text prenesiem bokom';
+        return old.worked ? 'cez schránku' : `schránka jej tu ${old.said ? 'zlyhala' : 'neodpovedala'}, text prenesiem bokom`;
     });
     await step('otvorí sa', async () => {
         const time = start(ACTIVITY);
@@ -272,8 +279,8 @@ const walk = async () => {
         if (await moved() !== wanted) throw new Error(`Prenos nie je úplný: ${await moved()} namiesto ${wanted}`);
     });
     await step('skopíruje vlastnú zálohu do schránky', async () => {
-        const { worked, backup } = await copyBackup();
-        if (!worked) throw new Error('Appka hlási, že sa kopírovanie nepodarilo.');
+        const { said, worked, backup } = await copyBackup();
+        if (!worked) throw new Error(`Kopírovanie zlyhalo, appka hlási: ${said || 'nič'}.`);
         const pasted = await pasteBackup();
         if (pasted.replace(/\r/g, '') !== backup) throw new Error(`V schránke je niečo iné: ${pasted.slice(0, 200)}`);
         await tap('Vložit text');
