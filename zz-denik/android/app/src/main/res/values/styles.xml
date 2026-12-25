@@ -1,31 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
-        <!-- Customize your theme here. -->
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- Android < 15 (bez vynúteného edge-to-edge): systémové lišty
-             v tmavej koženej farbe značky so svetlými ikonami — funguje
-             s oboma témami aplikácie. Na Androide 15+ sa ignoruje a štýl
-             riadi SystemBars podľa aktívnej témy. -->
-        <item name="android:statusBarColor">#2e2318</item>
-        <item name="android:navigationBarColor">#2e2318</item>
+        <!-- Hlavička aj navigácia sú čierne bloky v oboch témach, preto majú
+             lišty systému ich farbu a svetlé ikony. Android 15+ farbu ignoruje
+             (kreslíme až po okraj), ikony tam drží SystemBars v capacitor.config.json. -->
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/bar</item>
         <item name="android:windowLightStatusBar">false</item>
-        <!-- Viditeľné len v škárach pri animácii klávesnice / pred prvým paintom -->
-        <item name="android:windowBackground">#2c2419</item>
+        <!-- Vidno len pri vysúvaní klávesnice a pred prvým vykreslením. -->
+        <item name="android:windowBackground">@color/bar</item>
     </style>
 
-
+    <!-- Úvodná obrazovka: znak denníka na atramente (core-splashscreen). -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/splash</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import {
     TOOL_KINDS, characterTalentOptions, groupTalentOptions, groupToolOptions, itemMatchesTalents, itemMatchesTools, itemRequirement,
     keepKnownValues, splitTools, talentFilterOptions, toolFilterOptions
-} from '../src/components/zbozi/talentFilter.js';
-import { normalizeBrowseState } from '../src/components/zbozi/goodsFormat.js';
+} from '../src/goods/talentFilter.js';
+import { normalizeBrowseState } from '../src/goods/goodsFormat.js';
 import { parseTalentRequirement } from '../src/utils/crafting.js';
 import { normalizeSearchText } from '../src/utils/search.js';
 

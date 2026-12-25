@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lišty systému splynú s hlavičkou a navigáciou (premenná fl-nav v src/index.css). -->
+    <color name="bar">#1c1610</color>
+    <color name="ink">#1c1610</color>
+    <color name="splash">#14130f</color>
+    <!-- Prekrýva predvolené farby Capacitoru: systémové okná a výber textu. -->
+    <color name="colorPrimary">#1c1610</color>
+    <color name="colorPrimaryDark">#1c1610</color>
+    <color name="colorAccent">#8a4513</color>
+</resources>

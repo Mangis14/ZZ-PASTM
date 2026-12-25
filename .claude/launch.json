@@ -7,6 +7,13 @@
       "runtimeArgs": ["run", "dev"],
       "cwd": "zz-denik",
       "port": 5173
+    },
+    {
+      "name": "zz-denik-server",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:server"],
+      "cwd": "zz-denik",
+      "port": 8787
     }
   ]
 }

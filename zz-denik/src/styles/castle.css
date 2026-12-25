@@ -1,0 +1,37 @@
+/* Pohyb v obraze tvrze. Kroky (steps) namiesto plynulého behu: vyzerá to ako
+   rozhýbaný drevorez a telefón prekresľuje len pár obrázkov za sekundu. */
+.castle g { transform-box: view-box; }
+.castle .spin { transform-origin: 24px 17px; animation: castle-spin 14s steps(84) infinite; }
+.castle .is-windy .spin { animation-duration: 5s; animation-timing-function: steps(60); }
+.castle .is-calm .spin { animation-play-state: paused; }
+.castle .puff { opacity: 0; animation: castle-puff 6s steps(30) infinite; }
+.castle .puff:nth-child(2) { animation-delay: -2s; }
+.castle .puff:nth-child(3) { animation-delay: -4s; }
+.castle .glow { animation: castle-glow 2.8s steps(9) infinite; }
+.castle .ripple { animation: castle-ripple 4s steps(12) infinite alternate; }
+.castle .cloud { animation: castle-cloud 160s steps(640) infinite; }
+.castle .rain { animation: castle-rain 0.7s steps(7) infinite; }
+.castle .snow { animation: castle-snow 9s steps(90) infinite; }
+.castle .dove { animation: castle-dove 16s steps(128) infinite; }
+.castle .star { animation: castle-star 5s steps(4) infinite; }
+.castle .rise { animation: castle-rise 1500ms cubic-bezier(0.3, 0.9, 0.3, 1) 260ms both; }
+.castle .dust { opacity: 0; transform-origin: 24px 44px; animation: castle-dust 1500ms ease-out 260ms; }
+.castle.is-still * { animation-play-state: paused !important; }
+.castle [role='button'] { cursor: pointer; outline: none; }
+.castle [role='button']:focus-visible .hit { stroke: #e08a2c; stroke-width: 2; }
+
+@keyframes castle-spin { to { transform: rotate(360deg); } }
+@keyframes castle-puff { 0% { opacity: 0; transform: none; } 14% { opacity: 0.8; } 100% { opacity: 0; transform: translate(13px, -30px) scale(2.3); } }
+@keyframes castle-glow { 0%, 100% { opacity: 0.82; } 40% { opacity: 1; } 65% { opacity: 0.9; } }
+@keyframes castle-ripple { to { transform: translateX(9px); } }
+@keyframes castle-cloud { from { transform: translateX(-190px); } to { transform: translateX(430px); } }
+@keyframes castle-rain { to { transform: translate(-10px, 42px); } }
+@keyframes castle-snow { to { transform: translate(-16px, 60px); } }
+@keyframes castle-dove { 0% { transform: none; } 20% { transform: translate(40px, -34px); } 45% { transform: translate(120px, -22px); } 60% { transform: translate(170px, -48px); } 80% { transform: translate(70px, -58px); } 100% { transform: none; } }
+@keyframes castle-star { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes castle-rise { from { transform: translateY(52px); } }
+@keyframes castle-dust { 0% { opacity: 0; transform: scale(0.4, 0.3); } 20% { opacity: 0.9; } 100% { opacity: 0; transform: scale(1.5, 1.1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .castle * { animation: none !important; }
+}

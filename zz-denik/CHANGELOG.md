@@ -2,7 +2,96 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.1.0] - 2026-12-24
+
+The party plays together: a shared party card synced live between phones, browsers and the Vypravěč, on a server that runs for free on Cloudflare. Playing alone works as before and sends nothing anywhere.
+
+### Added
+- **Party card** (Družina): camp scene with the coats of arms of everybody, who is at the table right now, attributes, conditions and the activity of the current quarter of the day. Who joins without a character makes one right there or brings one they already have.
+- **Bringing a character** (Přivést postavu) while founding or joining a party, from the party card and from Lidé: one saved in this device, or one from the old app or another device as copied text or a file. From a backup with more characters the player picks who goes along; what the others may see is offered right after.
+- **Shared world**: day, quarter, season, weather and terrain for everybody. Moving the time plays the quarter out on every device (rest, hunger, light, healing), also for those who come back online later, and can be taken back. The party can leave time and weather to the Vypravěč only.
+- **Shared progress**: tasks with counters, a common chest with things and coins, a stronghold run by the whole party and a chronicle that writes itself and takes notes from anybody.
+- **Korunní svědci**: the group's own party can be founded ready-made. It brings the date, the season and the story so far, eight months in 107 entries retold from the group's diary. Characters, tasks and things are left to the players.
+- **Story by months** (Kronika → Družina): the story the party came with and everything it writes down since, a chapter for every month. Entries can be corrected or crossed out; what a single character lived through stays covered until tapped, except for that player and the Vypravěč.
+- **Calendar**: such a party counts days by the eight months of the Ravenlands (365 days, 1. Jarazrodu to 46. Zimyskonu), shown everywhere instead of the day number. A new month changes the season for everybody.
+- **Giving**: hand over things and coins to another character or the chest, split loot equally among everybody at once; the server does both sides in one step.
+- **Vypravěč**: works without a character, sees whole characters including inventories, hands out loot (secretly too), keeps private notes, moves time and invites or removes people. There can be more than one.
+- **Privacy**: every item can be seen by the party, only by the Vypravěč or only by its owner. The same goes for the whole backpack, coins, dark secret, relationships and notes. The server never sends hidden things to other players. "Ukázat, jak mě vidí" shows the character through the eyes of the others.
+- **Kdo co nese**: one search through all backpacks and the chest.
+- **Invitations** by link, QR code or a 16-character code, without accounts and passwords; another device of the same player, and a return code for a lost phone (issuing one is written to the common chronicle).
+- **Playing without signal**: changes wait in the device and are merged field by field and item by item later; contributions to tasks, store room and treasury add up.
+- **Server** (`server/`, Cloudflare Workers + Durable Objects with SQLite) that also serves the web version from the same address; `npm run deploy`, steps in the README.
+- Invitations open the installed Android app (`com.zz.denik2://pozvanka`). Opened inside Messenger or a similar app they warn that the journal would stay in that window and copy the link for the browser; on iPhone they explain the home screen.
+
+### Changed
+- Books, goods, rules and dice can be used without a character, for the Vypravěč or before the first character is made.
+- Loading characters says where the old app and another device keep the backup, takes a copied one straight from the clipboard when the browser allows it and explains a damaged one next to the field.
+- The web version asks search engines not to index it.
+- The offline copy of the web version is downloaded in the background after the page has opened, a few files at a time, so an invitation opens at once.
+- The build on GitHub also tries the party server, and the Android emulators join a party and play with a Vypravěč live.
+- Native shell updated to Capacitor 8.4.3, which fixes a security issue of its local server ([GHSA-rvm3-566m-v7fv](https://github.com/advisories/GHSA-rvm3-566m-v7fv)).
+
+### Fixed
+- App-icon shortcuts are looked up in a fixed list instead of by any name from the address (CodeQL).
+- The offline copy also opens on hosts that redirect `index.html` to `/`, such as Cloudflare, and never keeps an error page under the name of another file.
+
+## [2.0.0] - 2026-12-24
+
+The app was rebuilt from the ground up: new look, new rules core, new state layer. Characters, chronicle, settings, prices and backups from older versions carry over; the original data is kept and can be saved under Postavy → "Data ze staré verze".
+
+### Added
+- **Rules core** (`src/rules/`, pure functions with tests) with a fixed order of precedence: the group's homebrew rules → the group's talents, spells and goods → the Player's Handbook. Every modifier, table and rule card names its source (Domácí, Talent, Příručka, Výbava) and automatic bonuses can be switched off in the roll.
+- **Rolls**: tapping a skill, weapon or activity prepares the whole pool (attribute, skill, gear, artifact and talent dice, injuries, darkness, temporary effects), shows the chance of success before the roll and after pushing, and applies the outcome: damage from pushing, gear wear, willpower, spent supplies. Free pool, single dice, k66, recent rolls, roll without setup ("Házet hned"), shake to roll.
+- **3D dice** in plain WebGL without a library, with a flat variant for older phones and for reduced motion.
+- **Fight page**: initiative cards, slow and fast actions per round, attacks for the weapons in hand, off-hand, shield and ambush attacks, charge on foot and mounted, parry, dodge, fear attacks, incoming hit with armor and helmet (the player splits the damage), broken state, critical injuries with the group's tables, healing time and lethal countdown. Disarming and shoving use the weapon's dice, a war bow asks for enough Síla, and a weapon marked X in the goods table says so.
+- **Journey page**: day dial with quarters, weather and season, terrain and hexes, light sources that burn down, food, water and sleep of the day, marching, watch, camp, foraging, hunting (tracks, prey, traps), fishing, exploring and their mishaps; cold, falling, drowning, darkness, poison (round by round, also outside a fight) and disease. Being broken by hunger, thirst, cold or disease gives no critical injury, but says what it threatens with.
+- **Stronghold** (Knihy → Tvrz): founding by rolls or buying, the 33 functions and 18 kinds of hirelings of the handbook plus own buildings, materials, tools and building time, store room, treasury, herds, weekly wages, upkeep, production and events, sieges and battles round by round, reputation from buildings and willpower for a day at home. The diary remembers when the party was away, so each closed week knows whether the stronghold stood unguarded. The picture grows with what stands and follows the time of day, season and weather.
+- **Crafting** from any recipe of the goods table, a talent or the backpack: checks materials, tools and talent, processes raw materials, brews potions and poisons, dyes, spends extra time (×2/×4 = +1/+2), uses materials from the stronghold and lets hired craftsmen work. A failed roll spends the materials of one piece and the next try waits a week or for a better Řemesla (handbook, pp. 52–53). Special materials follow the group's goods table in full: what they replace and what they can't be used for, bonuses, artifact dice, Manipulace, damage, weight, half or double amounts and traits copied to the finished item; glass included.
+- **Artifact dice of items**: a weapon, shield, armor or helmet with k8, k10 or k12 in its properties rolls that die in attacks, parries and armor rolls.
+- **Repairs**: harder by every die above the common piece unless a unit of the item's own material is spent; a whetstone covers one missing point of a metal weapon.
+- **Mounts**: six kinds with load, rest and injuries, riding rolls with the animal's attribute, mounted marching and charge.
+- **Arrowheads** in a shot: wooden (armor counts double) and flint (+1 damage).
+- **Magic**: casting with power level, ingredients and grimoire, safe casting, overcharge, drawn symbols as the aid of Symbolismus, mishap tables with the homebrew shifts, learning spells by roll, spell limit by school ranks.
+- **Rest**: short rest once per quarter through a supply die, full quarter, sleep, conditions that block recovery, cooking (more with a kettle or a field kitchen) and raw food.
+- **Learning**: what the character can afford, teacher and magic talent costs, end-of-session questions that add up experience.
+- **Using things**: potions, poisons, ointments, lamps and torches from the backpack, plus temporary effects with a duration that end by themselves.
+- **Rules book**: searchable rule cards written for the table, each with its source and a button to the matching tool.
+- **Chronicle**: what happened, by day and quarter, per character; own notes; included in backups.
+- **Undo** for every change, from the header or a toast.
+- **Search everything** in one field: skills, tools, rules, goods, spells, talents and own items, tolerant to missing diacritics, typos and Slovak words.
+- **Character wizard**: age table of the homebrew rules, spells and gear steps, suggestions for names, pride and dark secret; a half-written character survives closing the app.
+- **Splitting money** between party members and paying in mixed coins.
+- **Settings**: 3D dice, sounds, vibration, quick roll, shake, keep the screen on in a fight and on a journey, automatic hunger/thirst/sleep, weight of supplies and coins, one bonus die per talent, spell limit variant.
+- **Native app**: haptics, screen kept on, app-icon shortcuts (Kostky, Boj, Výprava, Hledat) on Android, iOS and web, sharing and saving backups through the system, own icon, themed icon and splash screen; iOS project updated (iOS 15+). The app has its own id `com.zz.denik2`, so it installs next to 1.8.x, which was signed with another key; characters move over through a backup (README).
+- **Installable and offline web app**: service worker generated at build time, own manifest and icons.
+- Tablet, desktop and landscape layouts, keyboard shortcuts (`1`–`4`, `K`, `/`, `Ctrl+Z`), support for larger system text.
+- Developer catalog tools (Obnovit, Import, Google Sync) at the bottom of Settings with `npm run dev:api`.
+
+### Changed
+- New look "Kniha a dřevoryt": own woodcut icons, hand-cut edges, paper grain, blackletter headings and a wax seal for dice; light theme Pergamen and dark theme Noc u ohně. Fonts are bundled. No icon library or stock graphics.
+- Four pages (Deník, Boj, Výprava, Knihy) and sheets that can be pulled down replace the tile dashboard, side menu and full-screen windows. Diary registers can be reordered and hidden per character; the old tile layout is converted.
+- Page turns, dice, stamps, wax seal, broken attribute, spell circle, coins and initiative cards are animated; everything respects reduced motion.
+- State moved from one React tree to small stores with selectors, so a tap redraws only what it changed. The main chunk no longer contains pages, sheets or the catalog; they load while the app is idle.
+- The number beside a skill in the diary is the count of dice the roll really prepares, with talents, gear, kin and injuries.
+- Spells and goods read in one wording (ranges, durations, crafting time); spells can be filtered by rank IV.
+- Crafting talents open the goods they can make.
+- Android Back closes a sheet, then returns to the diary, then sends the app to the background (no exit dialog).
+- Android builds for SDK 36 (Android 7 and newer); version numbers in `package.json`, Android and iOS are checked by a test.
+
+### Fixed
+- The diary open in two windows no longer overwrites newer changes with an older state; both windows follow each other.
+- Attribute and skill names no longer get cut off on narrow phones or with larger system text.
+- Pushing, armor wear, critical injury modifiers, encumbrance, recovery and experience costs follow the homebrew rules where they differ from the handbook.
+- Handbook wording left in catalog texts ("rychlá/pomalá akce", page references) is unified with the group's terms when displayed; the source documents stay untouched.
+- Six spells whose description was glued to the ingredient (Kosení nemrtvých, Vláda nad počasím, Záhrobní chlad, Tíha věků, Jelení trysk, Medvědí tlapa) show both parts, and typos of the source tables are corrected on display.
+- Arrows and bolts are supplies: buying them raises the arrows die and they are no longer offered as a weapon to equip.
+- Kovář also repairs renamed and own melee weapons and shields.
+- A talent saved twice in an old or edited backup is merged into its higher rank, and one saved under another id or typed by hand is recognised by its name, so it counts in rolls and can be raised.
+
+### Removed
+- Old tile diary, side menu, data window and their components; packages `lucide-react`, `react-router-dom` and `tailwindcss-animate` (`cheerio` and `mammoth`, used only by the importer, moved to dev dependencies).
+
+## [1.9.0] - 2026-12-15
 
 ### Added
 - Goods redesign (`src/components/zbozi/`): sticky search with a Filtry button and sort, category chips instead of the category grid, quick chips Můžu vyrobit · Na co mám · Mám v batohu · Homebrew (and Cesta mnoha věcí for characters with the talent), all other filters in a bottom sheet, list rows with the key values per category (weapon bonus/damage/range/hands, armor rating and penalties, first sentence of an effect), a price chip that turns red when you can't afford it, "v batohu N×" badges, a detail bottom sheet with value tiles, crafting check and one primary action (Koupit a nasadit / Koupit), sorting by name, price or value, the purse balance in the header and cart ("Po nákupu zůstane …"), and a list that renders 40 rows at a time.
@@ -20,6 +109,8 @@ All notable changes to this project will be documented in this file.
 - Combat → "Krýt zbraní" / "Krýt štítem": parry roll with Strength + Melee + weapon or shield bonus.
 - Armor properties such as `MRŠTNOST -1` or `OSTRAŽITOST -2` lower the matching skill dice and are shown next to the skill.
 - Unit tests for the item model and payments (`npm test`).
+- The app version (from `package.json`) is shown at the bottom of the menu.
+- `npm run dev:api` (`.env.api`, `VITE_CATALOG_API=1`) runs the app against the optional catalog backend (`npm run backend:dev`).
 
 ### Changed
 - Vůle is capped at 10 and Zkušenosti at 25 (`src/utils/resources.js`), never below 0: the + button, the Nebojácný fear-attack gain (the toast says when Vůle is already at maximum) and loaded or imported characters are clamped. The counters show `5 /10` with a 10-pip row for Vůle and a progress bar for Zkušenosti, sit side by side from 360 px and stack on narrower phones; the header chip shows Vůle as `5/10`.
@@ -36,6 +127,10 @@ All notable changes to this project will be documented in this file.
 - Inventory slots hold stacks: a quantity counter (1×, 2×…) with a small −/+ menu; a stack carries at most load 2 (e.g. 4× light, 2× normal, 1× heavy, up to 20 tiny items). Load, pack value and item counts scale with quantity, changing the weight trims an oversized stack, items bought in Goods join an existing stack and equipping takes one piece from it.
 - The critical injuries "+" asks whether to roll on the critical injury tables or add a custom entry.
 - Smaller, round attribute and resource steppers that keep clear of the values; two-digit attributes use a smaller numeral.
+- Faster start: the goods/spells catalog is no longer part of the main bundle. It is a separate chunk (shipped in the APK, works offline) loaded right after the diary renders; the main chunk dropped from 786 kB to 294 kB (213 → 86 kB gzip), React and icons are split into their own cached chunks, and the bundle-size warning is gone. Goods, spells, the gear picker, crafting, the spell picker, the character wizard and item suggestions show "Načítám katalog…" if opened before it is ready.
+- The bundled catalog is slimmed at build time (`scripts/runtimeCatalog.js`): fields the app never reads (ids, source metadata, raw columns duplicated by parsed values, import source lists) are left out, 291 kB → 189 kB. `backend/data/catalog.json` stays the full source for the importer, backend and `scripts/compare_zbozi`; a test checks the app sees identical items.
+- The catalog backend is called only when `VITE_CATALOG_API` is set and never in the Android app; plain `npm run dev` and the APK make no `/api/catalog/bootstrap` request. The catalog status window shows "Vestavěný katalog" and hides Refresh/Import/Google Sync without a backend.
+- Saving: character changes are written 400 ms after the last tap or keystroke (one write per burst of +/− taps or typing; previously 1 s with no flush), and pending changes are written immediately when the app goes to the background or is closed (visibilitychange, pagehide, Capacitor `pause`), before switching, creating, deleting or importing characters, before the data/export window opens and before exiting. The "Ukládám změny" dot shows exactly while a change is not yet written.
 
 ### Fixed
 - Goods: Back/Escape closes the open sheet (filters, detail, crafting) instead of leaving the section, and items without a numeric price keep their name and sort last.
@@ -44,6 +139,13 @@ All notable changes to this project will be documented in this file.
 - A fresh clone failed to build because the bundled catalog was ignored by git.
 - Opacity variants of theme colors (e.g. `bg-fl-primary/10`, `bg-fl-nav/95`) were never generated, leaving tints, borders and the bottom navigation background transparent; theme colors now expose RGB channels.
 - Dark mode text on gold buttons uses dark ink for WCAG AA contrast; inactive talent tabs and the gold coin label are readable; no text is smaller than 10 px.
+- Edits made less than a second before switching to another character were lost, and a delayed save could bring back a just-deleted character or overwrite a freshly imported backup.
+- A failed save (full device storage) shows an error instead of failing silently.
+- Deleting the open character switches to the most recently saved one (or shows the Nová postava choice when none is left) instead of keeping the deleted character on screen, where any edit saved it again.
+- `src/main.jsx` imported `./App.jsx` while the file is `app.jsx`, which breaks builds on case-sensitive file systems.
+
+### Removed
+- Unused `tmp_analyze.js`, `tmp_analyze.mjs` and `tmp_clean.mjs` scripts that read goods files which no longer exist.
 
 ## [1.8.6] - 2026-10-05
 

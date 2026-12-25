@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
     backpackCounts, canAfford, canSortByValue, countInBackpack, detailTexts, firstSentence, goodsSummary,
     handsLabel, normalizeBrowseState, priceInfo, priceText, purseAfter, sortGoods, valueTiles, weaponProperties
-} from '../src/components/zbozi/goodsFormat.js';
+} from '../src/goods/goodsFormat.js';
 
 const sword = {
     Category: 'Zbraně nablízko', Předmět: 'Široký meč', Váha: 'normální', Dostupnost: 'běžné',

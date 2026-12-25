@@ -42,13 +42,17 @@ export const createItem = (partial = {}) => ({
     rating: text(partial.rating),
     ratingMax: text(partial.ratingMax),
     properties: text(partial.properties),
-    notes: text(partial.notes)
+    notes: text(partial.notes),
+    // Kto vec v družine uvidí (party/privacy.js); bez údaja všetci.
+    ...(partial.seen === 'dm' || partial.seen === 'me' ? { seen: partial.seen } : {})
 });
 
 export const emptyItem = (kind = 'gear') => createItem({ kind });
 
 export const isEmptyItem = (item) => !item?.name?.trim();
-export const isEquippable = (item) => EQUIP_KINDS.includes(item?.kind);
+/* Šípy a šipky stoja v katalógu medzi zbraňami, ale do ruky sa neberú. */
+export const isAmmo = (item) => /^(šípy|šipky)(?!\p{L})/iu.test(item?.Předmět || item?.name || '');
+export const isEquippable = (item) => EQUIP_KINDS.includes(item?.kind) && !isAmmo(item);
 export const usesRating = (item) => ['armor', 'helmet', 'shield'].includes(item?.kind);
 
 /* Slot zbroje podľa názvu – katalóg má všetky kusy ako „Zbroj“. */
@@ -68,11 +72,14 @@ export const catalogWeaponRange = (catalogItem) => {
     if (maxRange) return capitalize(maxRange[1]);
     const handsRange = String(catalogItem?.Ruce || '').match(/\((.*?)\)/)?.[1];
     if (handsRange) return capitalize(handsRange);
+    // Válečný luk vznikne z obyčajného; ten kratší dostrelí na strednú vzdialenosť.
+    if (/luk/i.test(catalogItem?.Předmět || '')) return 'Střední';
     return catalogItem?.Category === 'Střelné zbraně' ? 'Krátká' : 'Paže';
 };
 
 export const kindForCatalogItem = (catalogItem) => {
     const category = catalogItem?.Category;
+    if (isAmmo(catalogItem)) return 'gear';
     if (category === 'Zbraně nablízko' || category === 'Střelné zbraně' || category === 'Zbraně na dálku') return 'weapon';
     if (category === 'Zbroj') return armorSlotForName(catalogItem?.Předmět);
     return 'gear';
@@ -103,10 +110,10 @@ export const itemFromCatalog = (catalogItem, extra = {}) => {
 };
 
 /* Doplní z katalógu štatistiky predmetu, ktorý ich ešte nemá (starý zápis
-   v batohu iba s menom). Meno, počet, váhu a poznámky zachová. */
+   v batohu iba s menom). Meno, počet, váhu, poznámky aj to, kto ho vidí, zachová. */
 export const linkItemToCatalog = (item, catalogItem) => {
     if (!catalogItem) return item;
-    const fromCatalog = itemFromCatalog(catalogItem);
+    const fromCatalog = itemFromCatalog(catalogItem, { seen: item.seen });
     return {
         ...fromCatalog,
         id: item.id,
@@ -128,7 +135,7 @@ export const isDamaged = (item) => {
     });
 };
 
-const STAT_FIELDS = ['kind', 'ranged', 'bonus', 'bonusMax', 'damage', 'range', 'hands', 'rating', 'ratingMax', 'properties', 'notes'];
+const STAT_FIELDS = ['kind', 'ranged', 'bonus', 'bonusMax', 'damage', 'range', 'hands', 'rating', 'ratingMax', 'properties', 'notes', 'seen'];
 
 /* Stohujú sa iba rovnaké a nepoškodené kusy. */
 export const canStack = (a, b) => (
@@ -163,6 +170,14 @@ export const parseModifiers = (properties) => {
         if (match) result.push({ skill, label, value: Number(match[1].replace(/\s/g, '')) });
     });
     return result;
+};
+
+/* Artefaktová kocka stojí vo vlastnostiach: „artefaktová kostka k8“ alebo len „k8“.
+   Rozbitá vec (bonus klesol na nulu) sa použiť nedá, takže nepadá ani ona. */
+export const artifactDie = (item) => {
+    const [value, max] = usesRating(item) ? [item.rating, item.ratingMax] : [item?.bonus, item?.bonusMax];
+    if (parseGearValue(value) === 0 && parseGearValue(max) > 0) return 0;
+    return Number(String(item?.properties || '').match(/(?:^|[^\p{L}\d])k(8|10|12)(?!\d)/iu)?.[1]) || 0;
 };
 
 export const ATTACK_TYPES = [

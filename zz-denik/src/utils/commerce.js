@@ -6,7 +6,7 @@ export const copperToMoney = (copperTotal) => {
     return { gold, silver, copper };
 };
 
-import { effectiveWillpower as countWillpower } from './kin';
+import { effectiveWillpower as countWillpower } from './kinModel.js';
 
 /* Cesta pokladu: každý účinný bod vůle sníží cenu o pětinu, nejvýš na pětinu
    ceny. Půlelfovi se první bod počítá za dva (Duševní síla). */

@@ -2,6 +2,16 @@
 <resources>
     <string name="app_name">ZZ Deník</string>
     <string name="title_activity_main">ZZ Deník</string>
-    <string name="package_name">com.zz.denik</string>
-    <string name="custom_url_scheme">com.zz.denik</string>
+    <string name="package_name">com.zz.denik2</string>
+    <string name="custom_url_scheme">com.zz.denik2</string>
+
+    <!-- Skratky pri podržaní ikony; adresy číta src/native/launch.js -->
+    <string name="shortcut_dice">Kostky</string>
+    <string name="shortcut_dice_long">Hodit kostkami</string>
+    <string name="shortcut_fight">Boj</string>
+    <string name="shortcut_fight_long">Otevřít boj</string>
+    <string name="shortcut_journey">Výprava</string>
+    <string name="shortcut_journey_long">Otevřít výpravu</string>
+    <string name="shortcut_search">Hledat</string>
+    <string name="shortcut_search_long">Najít pravidlo nebo věc</string>
 </resources>

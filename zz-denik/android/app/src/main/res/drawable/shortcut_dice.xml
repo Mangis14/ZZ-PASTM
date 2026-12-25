@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vygenerované: node scripts/build_art.mjs -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#1c1610" android:pathData="M33,6 L75,5 103,33 102,75 74,103 34,102 5,74 6,34  Z" />
+    <group android:scaleX="2.4166666666666665" android:scaleY="2.4166666666666665" android:translateX="25" android:translateY="25">
+        <path android:fillType="evenOdd" android:fillColor="#e9dfc8" android:pathData="M3,6.4 L11.2,2.6 14.8,10.8 6.6,14.6  Z  M8.4,6.4 L10.2,7.8 9.2,9.8 7.2,8.6  Z  M12.6,12 L21.4,11.4 22,20.4 13.2,21  Z  M14.5,13.6 L16.5,13.5 16.6,15.5 14.6,15.6  Z  M18,17 L20,16.9 20.1,18.9 18.1,19  Z" />
+    </group>
+</vector>

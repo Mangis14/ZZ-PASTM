@@ -1,0 +1,273 @@
+name: Build Android APK
+
+on:
+  push:
+    # Každá vetva dostane APK na vyskúšanie, vydanie vznikne až z tagu.
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+    # Pre tagy sa paths nevyhodnocujú, tag build beží vždy.
+    paths:
+      - 'zz-denik/**'
+      - '.github/**'
+  workflow_dispatch:
+
+# Minimálne oprávnenia; zápis (GitHub Release) má len job `release`.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: zz-denik
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: zz-denik/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      # Adresa servera družiny: Settings → Secrets and variables → Actions → Variables.
+      # Bez nej sa appka na adresu opýta pri zakladaní, pozvánky ju nesú v sebe.
+      - name: Build web app
+        env:
+          VITE_PARTY_SERVER: ${{ vars.PARTY_SERVER }}
+        run: npm run build
+
+      # Web aj družina na tom istom jadre, na akom bežia u Cloudflare.
+      - name: Try the party server
+        timeout-minutes: 5
+        run: npm run test:server
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            zz-denik/android/*.gradle*
+            zz-denik/android/app/*.gradle*
+            zz-denik/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Assemble debug APK
+        working-directory: zz-denik/android
+        run: |
+          set -o pipefail
+          if ! ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log; then
+            # Dôvod ukáže priamo pri behu, netreba hľadať v celom výpise.
+            WHY=$(grep -m 1 -A 15 'went wrong' gradle.log | head -c 3000 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle::$WHY"
+            exit 1
+          fi
+
+      - name: Read version and rename APK
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME nesedí s verziou v package.json ($VERSION)."
+            exit 1
+          fi
+          mv android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/debug/ZZ-Denik-$VERSION.apk"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Ďalšia verzia sa nainštaluje cez túto, len ak ostane ID aj podpisový kľúč.
+      - name: Check id and signature
+        env:
+          APK: android/app/build/outputs/apk/debug/ZZ-Denik-${{ steps.version.outputs.version }}.apk
+          ID: com.zz.denik2
+          SIGNER: 5aea6f1d143fd77a84cd6110a5b34a45fa60b206475ce558d3f718da4ca3d888
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$TOOLS/aapt2" dump badging "$APK" > badging.txt
+          "$TOOLS/apksigner" verify --print-certs "$APK" > signer.txt
+          grep -E '^(package|sdkVersion|targetSdkVersion|application-label:|uses-permission)' badging.txt
+          grep -q "^package: name='$ID' " badging.txt || { echo "::error::APK nemá ID $ID."; exit 1; }
+          grep -q "$SIGNER" signer.txt || { echo "::error::APK je podpísané iným kľúčom, cez staršie sa nenainštaluje."; exit 1; }
+          echo "::notice title=APK::$(head -n 1 badging.txt), $(($(stat -c %s "$APK") / 1024)) kB, podpis sedí"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZZ-Denik-${{ steps.version.outputs.version }}
+          path: zz-denik/android/app/build/outputs/apk/debug/ZZ-Denik-${{ steps.version.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  # Nainštaluje APK do emulátora vedľa starej 1.8.6 a prejde appku ako hráč. Vydanie na to
+  # nečaká: tag patrí na commit, ktorý sa už takto vyskúšal vo vetve.
+  emulator:
+    name: Try on Android (API ${{ matrix.api-level }})
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [34, 35, 36]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: zz-denik/package-lock.json
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ZZ-Denik-${{ needs.build.outputs.version }}
+
+      # Družina sa skúša naozaj: server beží tu a emulátor naň vidí cez adb reverse.
+      - name: Start the party server
+        working-directory: zz-denik
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci
+          mkdir -p dist
+          echo ok > dist/index.html
+          nohup npm run dev:server > "$RUNNER_TEMP/server.log" 2>&1 &
+          for turn in $(seq 60); do curl -sf http://127.0.0.1:8787/api/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Walk through the app
+        id: walk
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
+
+      # Emulátor občas zamrzne sám od seba. Appka neprešla, až keď zlyhá aj druhý pokus
+      # v čerstvom systéme, tentoraz aj so službami Google.
+      - name: Clear the broken emulator
+        if: steps.walk.outcome == 'failure'
+        run: |
+          pkill -9 -f qemu-system || true
+          rm -f appka-nepresla
+
+      - name: Walk again with a fresh emulator
+        id: again
+        if: steps.walk.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
+
+      # Keď zamrzol aj druhý emulátor, o appke sa ešte nič nevie. Len vtedy dostane tretí.
+      - name: Tell a failed app from a frozen emulator
+        if: steps.again.outcome == 'failure'
+        run: |
+          test ! -f appka-nepresla
+          pkill -9 -f qemu-system || true
+
+      - name: Walk once more, both emulators froze
+        if: steps.again.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          script: node .github/scripts/try-apk.mjs ZZ-Denik-${{ needs.build.outputs.version }}.apk FL_1.8.6.apk
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Obrazovky-API-${{ matrix.api-level }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ZZ-Denik-${{ needs.build.outputs.version }}
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ZZ Denník ${{ needs.build.outputs.version }}
+          files: ZZ-Denik-${{ needs.build.outputs.version }}.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: |
+            **Inštalácia:** stiahni `ZZ-Denik-${{ needs.build.outputs.version }}.apk` a otvor ho v telefóne (Android 7 a novší). Verziu 2.0 a novšiu len aktualizuje a postavy ostanú.
+
+            **Máš starú appku 1.8?** Nová sa nainštaluje vedľa nej, postavy prenesieš zálohou:
+            1. v starej: Menu → Export → Celá záloha → Kopírovat text,
+            2. v novej: Načíst zálohu → Vložit text → Načíst.
+
+            Keď ich v novej vidíš, starú môžeš odinštalovať. Ak stará hlási „Kopírování selhalo“, daj v nej radšej Zdieľať / Odeslat a v ponuke telefónu vyber kopírovanie.
+
+            **Hráte spolu?** Pozvánku do družiny otvor v prehliadači telefónu a ťukni na „Mám appku, otevřít v ní“.
+
+            **Čo je nové:** [prehľad zmien](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/zz-denik/CHANGELOG.md)

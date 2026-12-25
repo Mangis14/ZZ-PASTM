@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { registerBackHandler } from '../native/platform';
+import { registerBackHandler } from '../native/platform.js';
 
 let scrollLocks = 0;
 
@@ -15,6 +15,9 @@ let scrollLocks = 0;
 export default function useDialog(onClose) {
     const closeRef = useRef(onClose);
     const panelRef = useRef(null);
+    // Pole s autoFocus si fokus vezme skôr, než sa spustia efekty.
+    const openerRef = useRef(undefined);
+    if (openerRef.current === undefined) openerRef.current = document.activeElement;
 
     useEffect(() => {
         closeRef.current = onClose;
@@ -25,11 +28,11 @@ export default function useDialog(onClose) {
     }), []);
 
     useEffect(() => {
-        const previouslyFocused = document.activeElement;
+        const previouslyFocused = openerRef.current;
 
         scrollLocks += 1;
         document.body.classList.add('fl-scroll-lock');
-        panelRef.current?.focus?.({ preventScroll: true });
+        if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus?.({ preventScroll: true });
 
         return () => {
             scrollLocks -= 1;

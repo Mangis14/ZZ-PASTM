@@ -5,6 +5,8 @@ export const adjustSupply = (value, steps) => {
     const nextIndex = Math.max(0, Math.min(SUPPLY_DICE.length - 1, currentIndex + steps));
     return SUPPLY_DICE[nextIndex];
 };
+/* O koľko stupňov sa kocka zásob ešte dá zdvihnúť – nad k12 už nič neunesieš. */
+export const supplyRoom = (value) => SUPPLY_DICE.length - 1 - Math.max(0, SUPPLY_DICE.indexOf(value));
 
 /* Pevné limity zdrojov postavy: Vůle 0–10, Zkušenosti 0–25. */
 export const WILLPOWER_MAX = 10;

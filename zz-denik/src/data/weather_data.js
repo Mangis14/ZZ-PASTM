@@ -45,7 +45,7 @@ export const TEMPERATURE_SCALE = {
     3: { c: 10, f: 50, label: 'Chladno', effect: '' },
     4: { c: 20, f: 68, label: 'Příjemně', effect: '' },
     5: { c: 30, f: 86, label: 'Horko', effect: 'THIRSTY risk for hikers' },
-    6: { c: 40, f: 104, label: 'Výhheň', effect: 'THIRSTY risk (Extreme)' } // Extrapolated
+    6: { c: 40, f: 104, label: 'Výheň', effect: 'THIRSTY risk (Extreme)' } // Extrapolated
 };
 
 // D66 Table Structure: [Tens][Ones] -> result

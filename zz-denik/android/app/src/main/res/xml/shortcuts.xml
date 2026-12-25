@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dice"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_dice"
+        android:shortcutShortLabel="@string/shortcut_dice"
+        android:shortcutLongLabel="@string/shortcut_dice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.zz.denik2"
+            android:targetClass="com.zz.denik.MainActivity"
+            android:data="com.zz.denik2://kostky" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="fight"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_fight"
+        android:shortcutShortLabel="@string/shortcut_fight"
+        android:shortcutLongLabel="@string/shortcut_fight_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.zz.denik2"
+            android:targetClass="com.zz.denik.MainActivity"
+            android:data="com.zz.denik2://boj" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="journey"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_journey"
+        android:shortcutShortLabel="@string/shortcut_journey"
+        android:shortcutLongLabel="@string/shortcut_journey_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.zz.denik2"
+            android:targetClass="com.zz.denik.MainActivity"
+            android:data="com.zz.denik2://vyprava" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.zz.denik2"
+            android:targetClass="com.zz.denik.MainActivity"
+            android:data="com.zz.denik2://hledat" />
+    </shortcut>
+</shortcuts>
